@@ -39,6 +39,7 @@ export const API_CONSTANTS = {
     SPECIALITY_CATEGORY_URL: "api/v1/user_dashboard/speciality_category",
     GIFTING_CATEGORY_URL: "api/v1/user_dashboard/gifting_category",
     ALL_CATEGORY_URL: "api/v1/user_dashboard/all_categories",
+    DEPARTMENTS_URL: "api/v1/user_dashboard/departments",
     ALL_PRODUCTS_URL: "api/v1/user_dashboard/all_active_products",
     BESTSELLING_URL: "api/v1/user_dashboard/bestselling",
     BESTSELLING_BY_CATEGORY_URL: "api/v1/user_dashboard/bestselling_by_category",
@@ -53,9 +54,12 @@ export const API_CONSTANTS = {
     VERIFY_PHONE_OTP_URL: "api/v1/user_dashboard/verify_user_otp",
     SEND_LOGIN_OTP_URL: "api/v1/user_dashboard/send_login_otp",
     VERIFY_LOGIN_OTP_URL: "api/v1/user_dashboard/verify_login_otp",
+    RESET_PASSWORD_BY_OTP_URL: "api/v1/user_dashboard/reset_password_by_otp",
     CHANGE_PASSWORD_URL: "api/v1/users/change_password",
     DELIVERY_UPDATE_LOCATION: "delivery_agent/update_location",
+    DELIVERY_UPDATE_PROFILE: "delivery_agent/update_profile",
     DELIVERY_TRACK_ORDER: "delivery_agent/track",
+    SAVE_PUSH_SUBSCRIPTION: "save_push_subscription",
     GOOGLE_AUTH: "api/v1/users/google_signin",
     PAYMENT_INTENT_CREATE: "api/v1/payment_transactions/create_payment_intent",
     PAYMENT_INTENT_VERIFY: "api/v1/payment_transactions/verify_payment",
@@ -72,6 +76,9 @@ export const API_CONSTANTS = {
     RETURN_REQUEST_URL: "api/v1/orders",       // POST /orders/{orderId}/return
     GET_RETURN_URL: "api/v1/returns",           // GET /returns/{returnId}
     GET_USER_RETURNS_URL: "api/v1/users",       // GET /users/{userId}/returns
+
+    // Order Feedback / Rating
+    ORDER_FEEDBACK_URL: "api/v1/orders/feedback",  // POST /orders/feedback, GET /orders/feedback/{orderId}
 
     // Cart API endpoints
     CART_URL: "api/v1/cart",

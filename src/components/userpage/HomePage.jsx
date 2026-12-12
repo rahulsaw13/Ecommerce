@@ -1446,6 +1446,7 @@ import 'swiper/css/pagination';
 import ProductGridSection from '@common-sections/ProductGridSection';
 import ProductCardSection from '@common-sections/ProductCardSection';
 import PromoCarousel from '@common-sections/PromoCarousel';
+import CarouselSection from '@common-sections/CarouselSection';
 import BannerSection from '@common-sections/BannerSection';
 
 // Redux actions - Products
@@ -1468,7 +1469,7 @@ import {
   updateCartQuantity
 } from '../../redux/slices/cartSlice';
 import { decodeHtml } from "@helper";
-import { allApi } from '@api/api';
+import { allApi, allApiWithHeaderToken } from '@api/api';
 import { API_CONSTANTS } from '@constants/apiurl';
 import useWishlistStore from '../../useWishlistStore';
 
@@ -1482,7 +1483,7 @@ function CategoryTabBar({ categories, activeCategoryId, onCategoryChange }) {
         isActive ? 'border-[#0c831f] bg-green-50' : 'border-gray-100 bg-gray-50'
       }`}>
         {imageUrl ? (
-          <img src={imageUrl} alt={label} className="w-9 h-9 object-contain" loading="lazy" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
+          <img src={imageUrl} alt={label} className="w-9 h-9 object-contain" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
         ) : (
           <i className={`${icon || 'ri-store-3-line'} text-2xl ${isActive ? 'text-[#0c831f]' : 'text-gray-500'}`}></i>
         )}
@@ -1653,6 +1654,18 @@ function HomePage() {
     sections.forEach(s => obs.observe(s));
     return () => obs.disconnect();
   }, [categories]);
+
+  // Department drill-down
+  const [departments, setDepartments] = useState([]);
+  const [activeDeptId, setActiveDeptId] = useState(null);
+  useEffect(() => {
+    allApiWithHeaderToken(API_CONSTANTS.DEPARTMENTS_URL, {}, 'get')
+      .then(res => {
+        const depts = (res?.data || []).filter(d => d.category_count > 0);
+        setDepartments(depts);
+      })
+      .catch(() => {});
+  }, []);
 
   // Category grid show-all toggle
   const [showAllCats, setShowAllCats] = useState(false);
@@ -1905,6 +1918,7 @@ const handleAddToCart = async (product) => {
         name: product.name,
         description: product.description,
         sub_category_id: product.sub_category_id,
+        category_id: product.category_id,
         category_name: product.category_name,
         variants: product.variants || [],
         product_variants: product.product_variants || []
@@ -2243,12 +2257,11 @@ const handleAddToCart = async (product) => {
             {/* Hero banner */}
             <div className="mb-4">
               {banners.length > 0 ? (
-                <PromoCarousel images={banners} />
+                <CarouselSection images={banners} />
               ) : headerBanner ? (
                 <BannerSection image={headerBanner} alt="Header Banner" className="rounded-2xl overflow-hidden" />
               ) : (
                 <div className="rounded-2xl overflow-hidden bg-gradient-to-br from-[#0c831f] via-[#0d9124] to-[#15803d] h-52 md:h-72 flex items-center px-7 md:px-14 relative">
-                  {/* Background pattern */}
                   <div className="absolute inset-0 opacity-10">
                     <div className="absolute top-4 right-20 w-32 h-32 rounded-full border-4 border-white"></div>
                     <div className="absolute bottom-4 right-8 w-20 h-20 rounded-full border-4 border-white"></div>
@@ -2324,6 +2337,68 @@ const handleAddToCart = async (product) => {
                   );
                 })}
               </div>
+            )}
+
+            {/* Shop by Department */}
+            {departments.length > 0 && (
+              <section className="mb-6">
+                <div className="flex items-center justify-between mb-3">
+                  <h2 className="text-base md:text-lg font-extrabold text-gray-900">Shop by Department</h2>
+                  {activeDeptId && (
+                    <button onClick={() => setActiveDeptId(null)} className="text-xs text-green-700 font-semibold hover:underline">
+                      View all
+                    </button>
+                  )}
+                </div>
+                {/* Department tiles */}
+                <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-hide mb-4">
+                  {departments.map((dept, idx) => {
+                    const isActive = activeDeptId === dept.id;
+                    const tileColors = ['#fef9c3','#dcfce7','#dbeafe','#fce7f3','#ede9fe','#ffedd5','#d1fae5','#fef3c7'];
+                    return (
+                      <div
+                        key={dept.id}
+                        onClick={() => setActiveDeptId(isActive ? null : dept.id)}
+                        className={`flex-shrink-0 flex flex-col items-center gap-1 cursor-pointer rounded-2xl p-2 w-20 transition-all ${isActive ? 'ring-2 ring-green-500 ring-offset-1' : 'hover:opacity-80'}`}
+                        style={{ backgroundColor: tileColors[idx % tileColors.length] }}
+                      >
+                        {dept.image_url ? (
+                          <img src={dept.image_url} alt={dept.name} className="w-10 h-10 object-contain" loading="lazy" />
+                        ) : (
+                          <i className="ri-store-3-line text-2xl text-gray-600"></i>
+                        )}
+                        <span className="text-[10px] font-semibold text-gray-700 text-center leading-tight line-clamp-2">{decodeHtml(dept.name)}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+                {/* Categories for selected department */}
+                {activeDeptId && (() => {
+                  const dept = departments.find(d => d.id === activeDeptId);
+                  const deptCats = dept?.categories || [];
+                  return deptCats.length > 0 ? (
+                    <div className="grid grid-cols-5 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-10 gap-2 md:gap-3 mt-1">
+                      {deptCats.map((cat) => (
+                        <div
+                          key={cat.id}
+                          onClick={() => navigate(`/category?id=${cat.id}`)}
+                          className="flex flex-col items-center cursor-pointer group"
+                        >
+                          <div className="w-full h-16 md:h-20 bg-[#f0f0f5] rounded-xl overflow-hidden flex items-center justify-center mb-1 group-hover:shadow-md transition-shadow">
+                            {cat.image_url ? (
+                              <img src={cat.image_url} alt={cat.name} className="w-full h-full object-contain p-1" loading="lazy"
+                                onError={(e) => { e.currentTarget.src = '/assets/images/No-image-found.jpg'; }} />
+                            ) : (
+                              <i className={`${cat.icon || 'ri-store-3-line'} text-2xl text-gray-400`}></i>
+                            )}
+                          </div>
+                          <p className="text-[10px] md:text-[11px] font-semibold text-gray-700 text-center leading-tight line-clamp-2">{decodeHtml(cat.name)}</p>
+                        </div>
+                      ))}
+                    </div>
+                  ) : null;
+                })()}
+              </section>
             )}
 
             {/* Blinkit-style category grid */}
