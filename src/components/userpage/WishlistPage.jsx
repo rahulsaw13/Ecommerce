@@ -6,6 +6,8 @@ import useWishlistStore from '../../useWishlistStore';
 import { useDispatch, useSelector } from 'react-redux';
 import { addToCart as reduxAddToCart, getCart } from '../../redux/slices/cartSlice';
 import { decodeHtml } from '@helper';
+import { allApi } from '@api/api';
+import { API_CONSTANTS } from '@constants/apiurl';
 
 const WishlistPage = () => {
   const navigate = useNavigate();
@@ -14,6 +16,24 @@ const WishlistPage = () => {
   const { items, removeFromWishlist } = useWishlistStore();
   const [addingToCart, setAddingToCart] = useState({});
   const [successMsg, setSuccessMsg] = useState({});
+  const [freshStockMap, setFreshStockMap] = useState({});
+
+  useEffect(() => {
+    if (!items.length) return;
+    const userDetails = JSON.parse(localStorage.getItem('userDetails') || '{}');
+    allApi.get(API_CONSTANTS.ALL_PRODUCTS_URL)
+      .then(res => {
+        const products = res?.data?.products || res?.data || [];
+        const map = {};
+        products.forEach(p => {
+          (p.variants || []).forEach(v => {
+            if (v.productVariantId != null) map[v.productVariantId] = v.in_stock !== false && v.in_stock !== 0 && v.in_stock != null;
+          });
+        });
+        setFreshStockMap(map);
+      })
+      .catch(() => {});
+  }, []);
 
   const handleAddToCart = async (item) => {
     if (!isAuthenticated) {
@@ -75,6 +95,11 @@ const WishlistPage = () => {
     <div className="min-h-screen bg-gray-50 flex flex-col">
       <Header />
       <main className="flex-1 pt-32 pb-28 px-3 md:px-6 max-w-4xl mx-auto w-full">
+        <div className="text-sm text-gray-600 mb-4">
+          <span className="cursor-pointer hover:text-green-700" onClick={() => navigate('/')}>Home</span>
+          <span className="mx-2">{'>'}</span>
+          <span className="text-gray-800 font-medium">My Wishlist</span>
+        </div>
         <div className="flex items-center justify-between mb-4">
           <h1 className="text-lg font-bold text-gray-900">
             My Wishlist <span className="text-gray-400 font-normal text-sm">({items.length})</span>
@@ -134,7 +159,7 @@ const WishlistPage = () => {
                     )}
                   </p>
 
-                  {item.in_stock === false ? (
+                  {(item.productVariantId in freshStockMap ? freshStockMap[item.productVariantId] === false : item.in_stock === false || item.in_stock === 0) ? (
                     <button disabled className="w-full rounded-xl py-1.5 text-[10px] font-bold text-gray-400 bg-gray-100 cursor-not-allowed">
                       Out of Stock
                     </button>
