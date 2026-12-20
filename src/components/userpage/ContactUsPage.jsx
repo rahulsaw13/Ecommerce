@@ -103,8 +103,14 @@ const ContactUsPage = () => {
         <>
           <Header onSearch={handleSearch} />
 
+          <div className="container mx-auto mt-20 px-4 pt-4 text-sm text-gray-600">
+            <span className="cursor-pointer hover:text-green-700" onClick={() => navigate('/')}>Home</span>
+            <span className="mx-2">{'>'}</span>
+            <span className="text-gray-800 font-medium">Contact Us</span>
+          </div>
+
            {/* Excellence Section */}
-           <section className="container mx-auto text-center py-10 px-4 mt-16">
+           <section className="container mx-auto text-center py-6 px-4 mt-2">
             <h2 className="text-[#1D2E43] font-[playfair] text-[2rem] sm:text-[2.5rem] md:text-[3rem] font-bold">
               {t("contact_us") || "Contact Us"}
             </h2>

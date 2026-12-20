@@ -9,6 +9,11 @@ import Header from '@common/Header';
 import Footer from '@common/Footer';
 import UserLoader from '@userpage-pages/UserLoader';
 
+const FEEDBACK_TAGS = [
+  'Fast Delivery', 'Good Packaging', 'Fresh Products', 'Value for Money',
+  'Friendly Delivery', 'Late Delivery', 'Damaged Packaging', 'Wrong Item',
+];
+
 const RETURN_REASONS = [
   { value: 'DAMAGED', label: 'Item arrived damaged' },
   { value: 'WRONG_ITEM', label: 'Wrong item received' },
@@ -43,6 +48,19 @@ const OrderHistoryPage = () => {
   const [returnError, setReturnError] = useState('');
 
   const [reorderingId, setReorderingId] = useState(null);
+
+  const [showRatingModal, setShowRatingModal] = useState(false);
+  const [ratingOrder, setRatingOrder] = useState(null);
+  const [ratingValue, setRatingValue] = useState(0);
+  const [ratingHover, setRatingHover] = useState(0);
+  const [deliveryRating, setDeliveryRating] = useState(0);
+  const [deliveryRatingHover, setDeliveryRatingHover] = useState(0);
+  const [selectedTags, setSelectedTags] = useState([]);
+  const [ratingComment, setRatingComment] = useState('');
+  const [ratingSubmitting, setRatingSubmitting] = useState(false);
+  const [ratingError, setRatingError] = useState('');
+  const [ratingSuccess, setRatingSuccess] = useState(false);
+  const [existingRating, setExistingRating] = useState(null);
 
   let userDetails = null;
   try {
@@ -99,6 +117,7 @@ const OrderHistoryPage = () => {
           const productDiscount = Number(order.product_discount || 0);
           const promoDiscount = Number(order.promo_discount || 0);
           const couponDiscount = Number(order.coupon_discount || 0);
+          const walletAmountUsed = Number(order.wallet_amount_used || 0);
 
           return {
             id: order.id,
@@ -118,11 +137,13 @@ const OrderHistoryPage = () => {
             promoDiscount: promoDiscount,
             couponCode: order.coupon_code,
             couponDiscount: couponDiscount,
+            walletAmountUsed: walletAmountUsed,
 
             basePrice: subtotalSellingPrice,
             taxPrice: taxPrice,
             handlingFee: handlingFee,
             deliveryCharge: deliveryCharge,
+            tipAmount: Number(order.tip_amount || 0),
             shippingFee: taxPrice,
 
             createdAt: order.created_at || order.createdAt,
@@ -378,6 +399,67 @@ const OrderHistoryPage = () => {
     }
   };
 
+  const handleOpenRating = async (order) => {
+    setRatingOrder(order);
+    setRatingValue(0);
+    setRatingHover(0);
+    setDeliveryRating(0);
+    setDeliveryRatingHover(0);
+    setSelectedTags([]);
+    setRatingComment('');
+    setRatingError('');
+    setRatingSuccess(false);
+    setExistingRating(null);
+    setShowRatingModal(true);
+    try {
+      const res = await allApiWithHeaderToken(
+        `${API_CONSTANTS.ORDER_FEEDBACK_URL}/${order.orderId}`, '', 'get'
+      );
+      if (res.status === 200 && res.data?.data) {
+        const fb = res.data.data;
+        setExistingRating(fb);
+        setRatingValue(fb.rating || 0);
+        setDeliveryRating(fb.delivery_rating || 0);
+        setRatingComment(fb.comment || '');
+        setSelectedTags(Array.isArray(fb.tags) ? fb.tags : (fb.tags ? JSON.parse(fb.tags) : []));
+      }
+    } catch { /* no existing rating */ }
+  };
+
+  const toggleTag = (tag) => {
+    setSelectedTags(prev =>
+      prev.includes(tag) ? prev.filter(t => t !== tag) : [...prev, tag]
+    );
+  };
+
+  const handleSubmitRating = async () => {
+    if (ratingValue === 0) { setRatingError('Please select a rating.'); return; }
+    setRatingSubmitting(true);
+    setRatingError('');
+    try {
+      const res = await allApiWithHeaderToken(
+        API_CONSTANTS.ORDER_FEEDBACK_URL,
+        {
+          order_id: ratingOrder.orderId,
+          rating: ratingValue,
+          delivery_rating: deliveryRating || null,
+          tags: selectedTags.length > 0 ? JSON.stringify(selectedTags) : null,
+          comment: ratingComment || null,
+        },
+        'post'
+      );
+      if (res.status === 200 || res.status === 201) {
+        setRatingSuccess(true);
+      } else {
+        setRatingError(res.data?.message || 'Failed to submit rating.');
+      }
+    } catch (err) {
+      setRatingError(err?.response?.data?.message || 'Something went wrong. Please try again.');
+    } finally {
+      setRatingSubmitting(false);
+    }
+  };
+
   const ReceiptContent = ({ order }) => {
     if (!order) return null;
 
@@ -401,9 +483,11 @@ const OrderHistoryPage = () => {
     const productDiscount = Number(order.productDiscount || 0);
     const promoDiscount = Number(order.promoDiscount || 0);
     const couponDiscount = Number(order.couponDiscount || 0);
+    const walletAmountUsed = Number(order.walletAmountUsed || 0);
     const taxPrice = Number(order.taxPrice || 0);
     const handlingFee = Number(order.handlingFee || 0);
     const deliveryCharge = Number(order.deliveryCharge || 0);
+    const tipAmount = Number(order.tipAmount || 0);
     const finalTotal = Number(order.totalAmount || 0);
 
     const totalDiscounts = productDiscount + promoDiscount + couponDiscount;
@@ -411,7 +495,8 @@ const OrderHistoryPage = () => {
     return (
       <div className="bg-white p-6">
         <div className="text-center mb-6 border-b pb-4">
-          <h1 className="text-3xl font-bold text-gray-800 mb-2">INVOICE</h1>
+          <h1 className="text-3xl font-black text-gray-900 mb-1 tracking-tight">SriramMart</h1>
+          <p className="text-xs font-semibold text-gray-500 tracking-widest uppercase mb-3">Invoice</p>
           <div className="h-1 w-full bg-gray-300"></div>
         </div>
 
@@ -463,17 +548,20 @@ const OrderHistoryPage = () => {
 
           <div className="divide-y divide-gray-200">
             {products.map((item, index) => {
-              const itemPrice = Number(item.price || 0);
-              const itemQuantity = Number(item.quantity || 1);
+              const itemPrice = Number(item.selling_price || item.unit_price || item.price || 0);
+              const itemQuantity = Number(item.quantity || item.qty || 1);
               const itemSubtotal = itemPrice * itemQuantity;
 
               return (
                 <div key={item.id || index} className="grid grid-cols-12 gap-4 px-4 py-4 text-sm">
                   <div className="col-span-1 text-gray-600">{index + 1}</div>
                   <div className="col-span-5">
-                    <p className="font-medium text-gray-900">{item.product_name || item.name}</p>
-                    {item.weight && (
-                      <p className="text-xs text-gray-500 mt-1">Weight: {item.weight}</p>
+                    <p className="font-medium text-gray-900">{item.product_name || item.productName || item.name || item.item_name || 'Product'}</p>
+                    {(item.weight || item.variant_name) && (
+                      <p className="text-xs text-gray-500 mt-1">{item.variant_name || `Weight: ${item.weight}`}</p>
+                    )}
+                    {item.brand && (
+                      <p className="text-xs text-gray-400 mt-0.5">{item.brand}</p>
                     )}
                   </div>
                   <div className="col-span-2 text-center text-gray-700">{itemQuantity}</div>
@@ -520,6 +608,12 @@ const OrderHistoryPage = () => {
                   <span>- ₹{couponDiscount.toFixed(2)}</span>
                 </div>
               )}
+              {walletAmountUsed > 0 && (
+                <div className="flex justify-between text-sm text-green-600">
+                  <span>Wallet Discount:</span>
+                  <span>- ₹{walletAmountUsed.toFixed(2)}</span>
+                </div>
+              )}
               {totalDiscounts > 0 && (
                 <div className="flex justify-between text-sm font-semibold text-green-700 pt-1 border-t border-gray-200">
                   <span>Total Discounts:</span>
@@ -546,6 +640,12 @@ const OrderHistoryPage = () => {
                 <div className="flex justify-between text-sm text-gray-700">
                   <span>Delivery Charge:</span>
                   <span>₹{deliveryCharge.toFixed(2)}</span>
+                </div>
+              )}
+              {tipAmount > 0 && (
+                <div className="flex justify-between text-sm text-orange-600">
+                  <span>Tip (Delivery Partner):</span>
+                  <span>₹{tipAmount.toFixed(2)}</span>
                 </div>
               )}
               <div className="flex justify-between text-lg font-bold text-gray-900 pt-2 border-t-2 border-gray-400">
@@ -635,8 +735,8 @@ const OrderHistoryPage = () => {
                 <div className="col-span-1">Items</div>
                 <div className="col-span-2">Status</div>
                 <div className="col-span-2">Payment</div>
-                <div className="col-span-2 text-right">Total</div>
-                <div className="col-span-1 text-center">Actions</div>
+                <div className="col-span-1 text-right">Total</div>
+                <div className="col-span-2 text-center">Actions</div>
               </div>
 
               <div className="divide-y divide-gray-200">
@@ -663,10 +763,10 @@ const OrderHistoryPage = () => {
                           {getPaymentStatusLabel(order.paymentStatus)}
                         </span>
                       </div>
-                      <div className="col-span-2 text-right">
+                      <div className="col-span-1 text-right">
                         <span className="text-sm font-bold text-gray-900">{formatCurrency(order.totalAmount)}</span>
                       </div>
-                      <div className="col-span-1 flex items-center justify-center gap-2">
+                      <div className="col-span-2 flex items-center justify-center gap-2">
                         <button
                           onClick={() => handleViewReceipt(order)}
                           className="p-2 text-gray-600 hover:text-yellow-600 hover:bg-yellow-50 rounded-lg transition-colors"
@@ -698,6 +798,15 @@ const OrderHistoryPage = () => {
                             title="Return / Refund"
                           >
                             <i className="ri-arrow-go-back-line text-lg"></i>
+                          </button>
+                        )}
+                        {order.orderStatus?.toLowerCase() === 'delivered' && (
+                          <button
+                            onClick={() => handleOpenRating(order)}
+                            className="p-2 text-gray-600 hover:text-yellow-500 hover:bg-yellow-50 rounded-lg transition-colors"
+                            title="Rate Order"
+                          >
+                            <i className="ri-star-line text-lg"></i>
                           </button>
                         )}
                       </div>
@@ -744,6 +853,15 @@ const OrderHistoryPage = () => {
                               <i className="ri-arrow-go-back-line text-lg"></i>
                             </button>
                           )}
+                          {order.orderStatus?.toLowerCase() === 'delivered' && (
+                            <button
+                              onClick={() => handleOpenRating(order)}
+                              className="p-2 text-gray-600 hover:text-yellow-500 hover:bg-yellow-50 rounded-lg transition-colors"
+                              title="Rate Order"
+                            >
+                              <i className="ri-star-line text-lg"></i>
+                            </button>
+                          )}
                         </div>
                       </div>
 
@@ -775,13 +893,65 @@ const OrderHistoryPage = () => {
       <Dialog
         visible={showReceipt}
         onHide={() => setShowReceipt(false)}
-        header={`Invoice - #${selectedOrder?.orderId}`}
+        closable={false}
+        header={
+          <div className="flex items-center justify-between w-full">
+            <span className="font-bold text-gray-800 text-sm md:text-base">Invoice - #{selectedOrder?.orderId}</span>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => {
+                  const el = document.getElementById('invoice-print-area');
+                  if (!el) return;
+                  const win = window.open('', '_blank');
+                  win.document.write(`<html><head><title>Invoice #${selectedOrder?.orderId}</title><style>body{font-family:sans-serif;padding:24px;color:#111}@media print{button{display:none}}</style></head><body>${el.innerHTML}</body></html>`);
+                  win.document.close();
+                  win.focus();
+                  win.print();
+                  win.close();
+                }}
+                title="Print Invoice"
+                className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-semibold text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors"
+              >
+                <i className="ri-printer-line text-base"></i>
+                <span className="hidden sm:inline">Print</span>
+              </button>
+              <button
+                onClick={() => {
+                  const el = document.getElementById('invoice-print-area');
+                  if (!el) return;
+                  const blob = new Blob([`<html><head><title>Invoice #${selectedOrder?.orderId}</title><style>body{font-family:sans-serif;padding:24px;color:#111}</style></head><body>${el.innerHTML}</body></html>`], { type: 'text/html' });
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement('a');
+                  a.href = url;
+                  a.download = `invoice-${selectedOrder?.orderId}.html`;
+                  a.click();
+                  URL.revokeObjectURL(url);
+                }}
+                title="Download Invoice"
+                className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-semibold text-white bg-green-600 hover:bg-green-700 rounded-lg transition-colors"
+              >
+                <i className="ri-download-2-line text-base"></i>
+                <span className="hidden sm:inline">Download</span>
+              </button>
+              <button
+                onClick={() => setShowReceipt(false)}
+                title="Close"
+                className="flex items-center justify-center w-8 h-8 text-gray-500 hover:text-gray-800 hover:bg-gray-100 rounded-lg transition-colors"
+              >
+                <i className="ri-close-line text-lg"></i>
+              </button>
+            </div>
+          </div>
+        }
         style={{ width: '90vw', maxWidth: '800px' }}
+        pt={{ title: { style: { width: '100%' } } }}
         modal
         dismissableMask
         draggable={false}
       >
-        <ReceiptContent order={selectedOrder} />
+        <div id="invoice-print-area">
+          <ReceiptContent order={selectedOrder} />
+        </div>
       </Dialog>
 
       <Dialog
@@ -887,6 +1057,131 @@ const OrderHistoryPage = () => {
               >
                 {returnSubmitting && <i className="ri-loader-4-line animate-spin"></i>}
                 Submit Return
+              </button>
+            </div>
+          </div>
+        )}
+      </Dialog>
+
+      <Dialog
+        visible={showRatingModal}
+        onHide={() => { if (!ratingSubmitting) setShowRatingModal(false); }}
+        header={`Rate Order — #${ratingOrder?.orderId}`}
+        style={{ width: '90vw', maxWidth: '480px' }}
+        modal
+        dismissableMask={!ratingSubmitting}
+        draggable={false}
+      >
+        {ratingSuccess ? (
+          <div className="text-center py-6 px-4">
+            <div className="w-16 h-16 bg-yellow-100 rounded-full flex items-center justify-center mx-auto mb-4">
+              <i className="ri-star-fill text-4xl text-yellow-400"></i>
+            </div>
+            <h3 className="text-lg font-bold text-gray-900 mb-2">Thank you for your feedback!</h3>
+            <p className="text-gray-600 text-sm mb-6">Your rating has been submitted successfully.</p>
+            <button
+              onClick={() => setShowRatingModal(false)}
+              className="bg-yellow-400 text-gray-900 px-6 py-2 rounded-lg font-bold hover:bg-yellow-500 transition-colors w-full"
+            >
+              Done
+            </button>
+          </div>
+        ) : (
+          <div className="p-2 space-y-5">
+            {existingRating && (
+              <div className="bg-blue-50 border border-blue-200 text-blue-700 rounded-lg px-4 py-2 text-sm">
+                <i className="ri-information-line mr-1"></i>You already rated this order. Submitting will update your rating.
+              </div>
+            )}
+
+            <div>
+              <label className="block text-sm font-semibold text-gray-700 mb-2">Overall Rating <span className="text-red-500">*</span></label>
+              <div className="flex gap-2">
+                {[1, 2, 3, 4, 5].map(star => (
+                  <button
+                    key={star}
+                    type="button"
+                    onMouseEnter={() => setRatingHover(star)}
+                    onMouseLeave={() => setRatingHover(0)}
+                    onClick={() => setRatingValue(star)}
+                    className="text-3xl transition-colors focus:outline-none"
+                  >
+                    <i className={`${(ratingHover || ratingValue) >= star ? 'ri-star-fill text-yellow-400' : 'ri-star-line text-gray-300'}`}></i>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-sm font-semibold text-gray-700 mb-2">Delivery Rating <span className="text-gray-400 font-normal">(optional)</span></label>
+              <div className="flex gap-2">
+                {[1, 2, 3, 4, 5].map(star => (
+                  <button
+                    key={star}
+                    type="button"
+                    onMouseEnter={() => setDeliveryRatingHover(star)}
+                    onMouseLeave={() => setDeliveryRatingHover(0)}
+                    onClick={() => setDeliveryRating(prev => prev === star ? 0 : star)}
+                    className="text-2xl transition-colors focus:outline-none"
+                  >
+                    <i className={`${(deliveryRatingHover || deliveryRating) >= star ? 'ri-star-fill text-blue-400' : 'ri-star-line text-gray-300'}`}></i>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-sm font-semibold text-gray-700 mb-2">Tags <span className="text-gray-400 font-normal">(optional)</span></label>
+              <div className="flex flex-wrap gap-2">
+                {FEEDBACK_TAGS.map(tag => (
+                  <button
+                    key={tag}
+                    type="button"
+                    onClick={() => toggleTag(tag)}
+                    className={`px-3 py-1 rounded-full text-xs font-medium border transition-colors ${
+                      selectedTags.includes(tag)
+                        ? 'bg-yellow-400 border-yellow-400 text-gray-900'
+                        : 'bg-white border-gray-300 text-gray-600 hover:border-yellow-400'
+                    }`}
+                  >
+                    {tag}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-sm font-semibold text-gray-700 mb-2">Comment <span className="text-gray-400 font-normal">(optional)</span></label>
+              <textarea
+                value={ratingComment}
+                onChange={e => setRatingComment(e.target.value)}
+                placeholder="Tell us about your experience..."
+                rows={3}
+                className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-yellow-400 resize-none"
+              />
+            </div>
+
+            {ratingError && (
+              <div className="bg-red-50 border border-red-200 text-red-700 rounded-lg px-4 py-3 text-sm">
+                <i className="ri-error-warning-line mr-2"></i>{ratingError}
+              </div>
+            )}
+
+            <div className="flex gap-3 pt-2">
+              <button
+                onClick={() => setShowRatingModal(false)}
+                disabled={ratingSubmitting}
+                className="flex-1 border border-gray-300 text-gray-700 px-4 py-2 rounded-lg font-semibold text-sm hover:bg-gray-50 transition-colors disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleSubmitRating}
+                disabled={ratingSubmitting || ratingValue === 0}
+                className="flex-1 bg-yellow-400 text-gray-900 px-4 py-2 rounded-lg font-bold text-sm hover:bg-yellow-500 transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
+              >
+                {ratingSubmitting && <i className="ri-loader-4-line animate-spin"></i>}
+                {existingRating ? 'Update Rating' : 'Submit Rating'}
               </button>
             </div>
           </div>

@@ -18,6 +18,7 @@ const ProductCardSection = ({ title, products, icon = "ri-shopping-bag-line", on
   const { items: wishlistItems, toggleWishlist } = useWishlistStore();
   const [showVariantModal, setShowVariantModal] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState(null);
+  const [hoveredVariantIndex, setHoveredVariantIndex] = useState(0);
   const [addingToCart, setAddingToCart] = useState(false);
   const [cartItems, setCartItems] = useState({});
   const [updatingQuantity, setUpdatingQuantity] = useState({});
@@ -273,10 +274,10 @@ const ProductCardSection = ({ title, products, icon = "ri-shopping-bag-line", on
                   <div className="flex items-center justify-between mt-auto">
                     <div>
                       <p className="font-extrabold text-sm md:text-[15px] leading-tight">
-                        ₹{product.price.toFixed(0)}
+                        ₹{Number.isInteger(product.price) ? product.price : product.price.toFixed(2)}
                       </p>
                       {product.originalPrice > product.price && (
-                        <p className="text-gray-400 line-through font-normal text-[10px] leading-tight">₹{product.originalPrice.toFixed(0)}</p>
+                        <p className="text-gray-400 line-through font-normal text-[10px] leading-tight">₹{Number.isInteger(product.originalPrice) ? product.originalPrice : product.originalPrice.toFixed(2)}</p>
                       )}
                     </div>
 
@@ -334,18 +335,31 @@ const ProductCardSection = ({ title, products, icon = "ri-shopping-bag-line", on
         {showVariantModal && selectedProduct && (
           <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4" onClick={closeModal}>
             <div className="bg-white rounded-xl p-4 md:p-6 max-w-md w-full shadow-2xl" onClick={(e) => e.stopPropagation()}>
-              <div className="flex items-center justify-between mb-3 md:mb-4">
-                <h3 className="text-sm md:text-lg font-bold text-gray-900">{decodeHtml(selectedProduct.name)}</h3>
+              <div className="flex items-start justify-between mb-3 md:mb-4">
+                <div className="flex items-center gap-3 flex-1 min-w-0">
+                  {(() => {
+                    const variants = selectedProduct.originalProduct?.variants || [];
+                    const hoveredVariant = variants[hoveredVariantIndex];
+                    const imgs = selectedProduct.originalProduct?.images || [];
+                    const src = hoveredVariant?.image_url || imgs[hoveredVariantIndex] || imgs[0] || selectedProduct.image;
+                    return src ? (
+                      <div className="w-14 h-14 rounded-lg overflow-hidden bg-gray-100 flex-shrink-0 border border-gray-200">
+                        <img src={src} alt={selectedProduct.name} className="w-full h-full object-contain p-1" />
+                      </div>
+                    ) : null;
+                  })()}
+                  <h3 className="text-sm md:text-lg font-bold text-gray-900 leading-tight">{decodeHtml(selectedProduct.name)}</h3>
+                </div>
                 <button
                   onClick={closeModal}
-                  className="text-gray-400 hover:text-gray-600 transition-colors"
+                  className="text-gray-400 hover:text-gray-600 transition-colors ml-2 flex-shrink-0"
                 >
                   <i className="ri-close-line text-xl md:text-2xl"></i>
                 </button>
               </div>
 
               <div className="space-y-2 md:space-y-3">
-                {selectedProduct.originalProduct?.variants?.map((variant) => {
+                {selectedProduct.originalProduct?.variants?.map((variant, variantIdx) => {
                   // Handle both API field name formats
                   const mrp = variant.actualPrice || variant.mrp || 0;
                   const sellingPrice = variant.discountedPrice || variant.selling_price || variant.price || 0;
@@ -370,12 +384,20 @@ const ProductCardSection = ({ title, products, icon = "ri-shopping-bag-line", on
                   const variantInStock = variant.in_stock !== false;
                   const variantAvailableQty = variant.available_qty ?? null;
 
+                  const variantImg = variant.image_url || (selectedProduct.originalProduct?.images || [])[variantIdx] || null;
                   return (
                     <div
                       key={variant.id}
                       className={`border rounded-lg p-3 md:p-4 transition-all ${!variantInStock ? 'border-gray-200 bg-gray-50 opacity-75' : 'border-gray-200 hover:border-green-500 hover:bg-green-50'}`}
+                      onMouseEnter={() => setHoveredVariantIndex(variantIdx)}
+                      onTouchStart={() => setHoveredVariantIndex(variantIdx)}
                     >
                       <div className="flex items-center justify-between">
+                        {variantImg && (
+                          <div className="w-9 h-9 rounded bg-gray-100 overflow-hidden flex-shrink-0 mr-2 border border-gray-200">
+                            <img src={variantImg} alt={variant.weight} className="w-full h-full object-contain p-0.5" />
+                          </div>
+                        )}
                         <div className="flex-1">
                           <div className="flex items-center gap-2 mb-1 md:mb-2">
                             <span className="text-xs md:text-sm font-semibold text-gray-900">{variant.weight}</span>

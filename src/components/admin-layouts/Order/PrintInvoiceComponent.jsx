@@ -78,6 +78,7 @@ const PrintInvoice = ({ data }) => {
   const discount = currentData?.discount ? parseFloat(currentData.discount) : 0;
   const couponDiscount = currentData?.coupon_discount ? parseFloat(currentData.coupon_discount) : 0;
   const couponCode = currentData?.coupon_code || null;
+  const tipAmount = currentData?.tip_amount ? parseFloat(currentData.tip_amount) : 0;
 
   // Calculate total
   const finalTotal = subtotal + taxPrice + handlingFee - couponDiscount;
@@ -101,7 +102,8 @@ const PrintInvoice = ({ data }) => {
       <div className="print-container shadow-lg border rounded-lg p-6">
         {/* Print Header - Only visible when printing */}
         <div className="text-center mb-6">
-          <h1 className="text-4xl font-bold text-gray-800 mb-2">{isWorkOrder ? 'WORK ORDER' : 'INVOICE'}</h1>
+          <h1 className="text-3xl font-black text-gray-900 mb-1 tracking-tight">SriramMart</h1>
+          <p className="text-sm font-semibold text-gray-500 tracking-widest uppercase mb-3">{isWorkOrder ? 'Work Order' : 'Invoice'}</p>
           <div className={`h-1 w-full ${isWorkOrder ? 'bg-blue-500' : 'bg-gray-300'}`}></div>
         </div>
 
@@ -133,6 +135,12 @@ const PrintInvoice = ({ data }) => {
               <p className="mb-1"><strong>Email:</strong> {currentData?.user?.email}</p>
               <p className="mb-1"><strong>Phone:</strong> {currentData?.user?.phone_number}</p>
             </div>
+            {!isWorkOrder && currentData?.shipping_address && (
+              <div>
+                <p className="mb-1 font-semibold text-gray-700">Delivery Address:</p>
+                <p className="leading-relaxed">{formatAddress(currentData.shipping_address)}</p>
+              </div>
+            )}
             {isWorkOrder && (
               <div>
                 <p className="mb-1"><strong>Delivery Date:</strong> {currentData?.estimated_delivery_date ? new Date(currentData.estimated_delivery_date).toLocaleDateString() : 'TBD'}</p>
@@ -290,6 +298,12 @@ const PrintInvoice = ({ data }) => {
                   <div className="flex justify-between mb-2 text-sm text-green-700">
                     <span>Coupon ({couponCode}):</span>
                     <span>- Rs. {couponDiscount.toFixed(2)}</span>
+                  </div>
+                )}
+                {tipAmount > 0 && (
+                  <div className="flex justify-between mb-2 text-sm text-orange-600">
+                    <span>Tip (Delivery Partner):</span>
+                    <span>Rs. {tipAmount.toFixed(2)}</span>
                   </div>
                 )}
                 <div className="flex justify-between text-lg font-bold border-t border-gray-300 pt-2">

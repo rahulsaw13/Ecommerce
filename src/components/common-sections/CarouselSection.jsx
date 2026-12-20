@@ -20,11 +20,12 @@ const CarouselSection = ({ images }) => {
           disableOnInteraction: false,
         }}
         loop={images.length > 1}
+        touchStartPreventDefault={false}
         className="rounded-2xl overflow-hidden shadow-lg"
       >
         {images.map((image, index) => (
           <SwiperSlide key={image.id || index}>
-            <div className="relative w-full h-[400px] bg-gray-100">
+            <div className="relative w-full h-44 md:h-[400px] bg-gray-100">
               <img
                 src={image.url}
                 alt={`Carousel ${index + 1}`}

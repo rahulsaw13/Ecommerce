@@ -3,6 +3,9 @@ import { useSelector } from 'react-redux';
 import { allApi } from '@api/api';
 import { saveLocationToCookie, checkDeliveryAvailabilityLocal } from '@services/locationService';
 
+const RECENT_KEY = 'srirammart_recent_locations';
+const MAX_RECENT = 5;
+
 const getGoogleServices = () => {
   const g = window.google?.maps?.places;
   if (!g) return null;
@@ -12,6 +15,18 @@ const getGoogleServices = () => {
   };
 };
 
+const loadRecent = () => {
+  try { return JSON.parse(localStorage.getItem(RECENT_KEY) || '[]'); } catch { return []; }
+};
+
+const saveRecent = (location) => {
+  try {
+    const list = loadRecent().filter(l => l.shortName !== location.shortName);
+    list.unshift({ shortName: location.shortName, address: location.address, latitude: location.latitude, longitude: location.longitude });
+    localStorage.setItem(RECENT_KEY, JSON.stringify(list.slice(0, MAX_RECENT)));
+  } catch {}
+};
+
 const LocationPickerPopup = ({ isOpen, onClose, onLocationSelected, anchorRef, mandatory = false }) => {
   const companyInfo = useSelector((state) => state.company?.info);
   const [searchQuery, setSearchQuery] = useState('');
@@ -19,9 +34,12 @@ const LocationPickerPopup = ({ isOpen, onClose, onLocationSelected, anchorRef, m
   const [searching, setSearching] = useState(false);
   const [detecting, setDetecting] = useState(false);
   const [error, setError] = useState('');
+  const [showLocationDeniedModal, setShowLocationDeniedModal] = useState(false);
   const [validating, setValidating] = useState(false);
+  const [recentLocations, setRecentLocations] = useState([]);
   const [isMobile, setIsMobile] = useState(window.innerWidth < 768);
   const [cardStyle, setCardStyle] = useState({});
+  const autoDetectDoneRef = useRef(false);
   const searchTimeoutRef = useRef(null);
   const inputRef = useRef(null);
   const cardRef = useRef(null);
@@ -40,11 +58,7 @@ const LocationPickerPopup = ({ isOpen, onClose, onLocationSelected, anchorRef, m
     if (isMobile) { setCardStyle({}); return; }
     if (anchorRef?.current) {
       const rect = anchorRef.current.getBoundingClientRect();
-      setCardStyle({
-        position: 'fixed',
-        top: rect.bottom + 8,
-        left: Math.max(8, rect.left),
-      });
+      setCardStyle({ position: 'fixed', top: rect.bottom + 8, left: Math.max(8, rect.left) });
     }
     setTimeout(() => inputRef.current?.focus(), 100);
   }, [isOpen, isMobile, anchorRef]);
@@ -54,22 +68,26 @@ const LocationPickerPopup = ({ isOpen, onClose, onLocationSelected, anchorRef, m
       setSearchQuery('');
       setSearchResults([]);
       setError('');
+      return;
     }
-  }, [isOpen]);
+    setRecentLocations(loadRecent());
+    // Auto-detect only on first mandatory open (no location set yet)
+    if (mandatory && !autoDetectDoneRef.current) {
+      autoDetectDoneRef.current = true;
+      const timer = setTimeout(() => handleDetect(), 400);
+      return () => clearTimeout(timer);
+    }
+  }, [isOpen]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Lock body scroll and keep sheet above keyboard on mobile
+  // Lock body scroll on mobile
   useEffect(() => {
     if (!isOpen || !isMobile) return;
-
-    // Scroll lock: save position, freeze body
     const savedScrollY = window.scrollY;
     document.documentElement.style.overflow = 'hidden';
     document.body.style.overflow = 'hidden';
     document.body.style.position = 'fixed';
     document.body.style.top = `-${savedScrollY}px`;
     document.body.style.width = '100%';
-
-    // Lift sheet above keyboard when it opens
     const vv = window.visualViewport;
     const reposition = () => {
       if (!cardRef.current) return;
@@ -78,7 +96,6 @@ const LocationPickerPopup = ({ isOpen, onClose, onLocationSelected, anchorRef, m
     };
     if (vv) vv.addEventListener('resize', reposition);
     reposition();
-
     return () => {
       document.documentElement.style.overflow = '';
       document.body.style.overflow = '';
@@ -91,7 +108,7 @@ const LocationPickerPopup = ({ isOpen, onClose, onLocationSelected, anchorRef, m
     };
   }, [isOpen, isMobile]);
 
-  // Close on outside click (only when not mandatory)
+  // Close on outside click (non-mandatory)
   useEffect(() => {
     if (!isOpen || mandatory) return;
     const handleClick = (e) => {
@@ -116,9 +133,8 @@ const LocationPickerPopup = ({ isOpen, onClose, onLocationSelected, anchorRef, m
         setValidating(false);
         return;
       }
-      branchId = response.data.branch_id ?? null;
+      branchId = companyInfo?.branch_id ?? null;
     } catch (_) {
-      // API unavailable — fall back to local distance check
       const result = checkDeliveryAvailabilityLocal(lat, lng, companyInfo?.latitude, companyInfo?.longitude);
       deliveryAvailable = result.available;
     }
@@ -129,11 +145,12 @@ const LocationPickerPopup = ({ isOpen, onClose, onLocationSelected, anchorRef, m
     }
     const locationData = { latitude: lat, longitude: lng, shortName, address: fullAddress, branch_id: branchId };
     saveLocationToCookie(locationData);
+    saveRecent(locationData);
     onLocationSelected(locationData);
     window.dispatchEvent(new CustomEvent('userLocationChanged', { detail: locationData }));
     onClose();
     setValidating(false);
-  }, [onClose, onLocationSelected]);
+  }, [onClose, onLocationSelected, companyInfo]);
 
   const handleDetect = () => {
     if (!navigator.geolocation) { setError('Geolocation not supported.'); return; }
@@ -163,7 +180,13 @@ const LocationPickerPopup = ({ isOpen, onClose, onLocationSelected, anchorRef, m
       },
       (err) => {
         setDetecting(false);
-        setError(err.code === 1 ? 'Permission denied. Please search manually.' : 'Could not detect location.');
+        if (err.code === 1) {
+          setShowLocationDeniedModal(true);
+        } else if (err.code === 2) {
+          setError('Location unavailable. Please try again.');
+        } else {
+          setError('Could not detect location. Try again.');
+        }
       },
       { timeout: 10000 }
     );
@@ -203,7 +226,6 @@ const LocationPickerPopup = ({ isOpen, onClose, onLocationSelected, anchorRef, m
               setSearching(false);
               setSearchResults(predictions);
             } else {
-              // Google returned empty/error — fall back to Nominatim
               try {
                 const results = await searchNominatim(query);
                 setSearchResults(results);
@@ -213,7 +235,6 @@ const LocationPickerPopup = ({ isOpen, onClose, onLocationSelected, anchorRef, m
           }
         );
       } else {
-        // Google Maps not loaded — use Nominatim directly
         setSearching(true);
         try {
           const results = await searchNominatim(query);
@@ -227,7 +248,6 @@ const LocationPickerPopup = ({ isOpen, onClose, onLocationSelected, anchorRef, m
   const handleSelectResult = async (result) => {
     setSearchResults([]);
     setSearchQuery('');
-    // Nominatim results already carry coordinates
     if (result._isNominatim) {
       const shortName = result.structured_formatting?.main_text || result.description?.split(',')[0];
       await validateAndSave(result._lat, result._lng, shortName, result.description);
@@ -238,14 +258,57 @@ const LocationPickerPopup = ({ isOpen, onClose, onLocationSelected, anchorRef, m
     svc.geocoder.geocode({ placeId: result.place_id }, async (geoResults, status) => {
       if (status !== 'OK' || !geoResults?.[0]) { setError('Could not get location details.'); return; }
       const loc = geoResults[0].geometry.location;
-      const lat = loc.lat();
-      const lng = loc.lng();
       const shortName = result.structured_formatting?.main_text || result.description?.split(',')[0];
-      await validateAndSave(lat, lng, shortName, result.description);
+      await validateAndSave(loc.lat(), loc.lng(), shortName, result.description);
     });
   };
 
+  const handleSelectRecent = async (loc) => {
+    await validateAndSave(loc.latitude, loc.longitude, loc.shortName, loc.address || '');
+  };
+
   if (!isOpen) return null;
+
+  // Location permission denied modal
+  if (showLocationDeniedModal) {
+    return (
+      <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/50 px-4">
+        <div className="bg-white rounded-2xl p-6 max-w-sm w-full shadow-xl">
+          <div className="flex flex-col items-center text-center mb-5">
+            <div className="w-16 h-16 rounded-full bg-red-100 flex items-center justify-center mb-3">
+              <i className="ri-map-pin-off-line text-3xl text-red-500"></i>
+            </div>
+            <h3 className="text-lg font-bold text-gray-900 mb-1">Location Access Blocked</h3>
+            <p className="text-sm text-gray-500">Enable location to get faster delivery experience</p>
+          </div>
+          <div className="bg-gray-50 rounded-xl p-4 mb-5">
+            <p className="text-xs font-bold text-gray-700 mb-2">How to enable:</p>
+            <ol className="text-xs text-gray-600 space-y-1.5 list-none">
+              <li className="flex gap-2"><span className="text-gray-400 font-bold">1.</span> Click the <strong>lock</strong> icon in the browser address bar</li>
+              <li className="flex gap-2"><span className="text-gray-400 font-bold">2.</span> Set <strong>Location</strong> → <strong>Allow</strong></li>
+              <li className="flex gap-2"><span className="text-gray-400 font-bold">3.</span> Reload the page and try again</li>
+            </ol>
+          </div>
+          <div className="flex gap-3">
+            <button
+              onClick={() => setShowLocationDeniedModal(false)}
+              className="flex-1 py-2.5 rounded-xl border border-gray-300 text-sm font-semibold text-gray-700"
+            >
+              Search Manually
+            </button>
+            <button
+              onClick={() => { setShowLocationDeniedModal(false); window.location.reload(); }}
+              className="flex-1 py-2.5 rounded-xl bg-green-600 text-white text-sm font-semibold"
+            >
+              Reload Page
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const showRecent = recentLocations.length > 0 && searchResults.length === 0 && !searchQuery;
 
   // ── MOBILE: bottom sheet ──────────────────────────────────────────────────
   if (isMobile) {
@@ -262,50 +325,42 @@ const LocationPickerPopup = ({ isOpen, onClose, onLocationSelected, anchorRef, m
             <div className="w-10 h-1 rounded-full bg-gray-300"></div>
           </div>
           <div className="px-3 pb-5 pt-1">
-            {/* intro */}
-            <div className="flex items-start gap-2 mb-3">
-              <div className="w-8 h-8 rounded-full border-2 border-green-500 flex items-center justify-center flex-shrink-0 mt-0.5">
-                <i className="ri-map-pin-line text-green-600 text-sm"></i>
-              </div>
-              <div>
-                <p className="font-semibold text-gray-800 text-xs leading-snug">Please provide your delivery location to see products at nearby store</p>
-              </div>
-            </div>
+            {/* Title */}
+            <p className="font-bold text-gray-900 text-sm mb-3">Select delivery location</p>
 
-            {/* detect + OR + search */}
-            <div className="flex items-center gap-2 mb-3">
-              <button
-                onClick={handleDetect}
-                disabled={detecting || validating}
-                className="flex items-center gap-1.5 px-3 py-2 rounded-xl font-bold text-white text-xs flex-shrink-0 disabled:opacity-60"
-                style={{ backgroundColor: '#0c831f' }}
-              >
-                {detecting
-                  ? <div className="w-3 h-3 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-                  : <i className="ri-navigation-line text-xs"></i>}
-                {detecting ? 'Detecting…' : 'Detect location'}
-              </button>
-              <div className="flex items-center gap-1.5 flex-shrink-0">
-                <div className="w-px h-5 bg-gray-300"></div>
-                <span className="text-[10px] text-gray-400 font-semibold">OR</span>
-                <div className="w-px h-5 bg-gray-300"></div>
+            {/* Detect button — full width, prominent */}
+            <button
+              onClick={handleDetect}
+              disabled={detecting || validating}
+              className="w-full flex items-center gap-2 px-4 py-3 rounded-xl mb-3 disabled:opacity-60"
+              style={{ backgroundColor: '#e8f5e9', border: '1.5px solid #4caf50' }}
+            >
+              {detecting
+                ? <div className="w-4 h-4 border-2 border-green-600 border-t-transparent rounded-full animate-spin flex-shrink-0"></div>
+                : <i className="ri-navigation-fill text-green-600 text-base flex-shrink-0"></i>}
+              <div className="flex-1 text-left">
+                <p className="text-xs font-bold text-green-700">{detecting ? 'Detecting your location…' : 'Use current location'}</p>
+                {!detecting && <p className="text-[10px] text-green-600">Using GPS</p>}
               </div>
-              <div className="relative flex-1">
-                <input
-                  ref={inputRef}
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => handleSearch(e.target.value)}
-                  placeholder="Search location"
-                  className="w-full px-2.5 py-2 rounded-xl focus:outline-none focus:ring-2 focus:ring-green-400"
-                  style={{ border: '1.5px solid #d1d5db', fontSize: '12px' }}
-                />
-                {searching && (
-                  <div className="absolute right-3 top-1/2 -translate-y-1/2">
-                    <div className="w-3.5 h-3.5 border-2 border-green-500 border-t-transparent rounded-full animate-spin"></div>
-                  </div>
-                )}
-              </div>
+            </button>
+
+            {/* Search input */}
+            <div className="relative mb-3">
+              <i className="ri-search-line absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm"></i>
+              <input
+                ref={inputRef}
+                type="text"
+                value={searchQuery}
+                onChange={(e) => handleSearch(e.target.value)}
+                placeholder="Search for area, street name…"
+                className="w-full pl-9 pr-3 py-2.5 rounded-xl focus:outline-none focus:ring-2 focus:ring-green-400"
+                style={{ border: '1.5px solid #d1d5db', fontSize: '12px' }}
+              />
+              {searching && (
+                <div className="absolute right-3 top-1/2 -translate-y-1/2">
+                  <div className="w-3.5 h-3.5 border-2 border-green-500 border-t-transparent rounded-full animate-spin"></div>
+                </div>
+              )}
             </div>
 
             {error && (
@@ -316,10 +371,11 @@ const LocationPickerPopup = ({ isOpen, onClose, onLocationSelected, anchorRef, m
             {validating && (
               <p className="text-gray-500 text-xs mb-2 flex items-center gap-1">
                 <div className="w-3 h-3 border-2 border-green-500 border-t-transparent rounded-full animate-spin"></div>
-                Checking availability…
+                Checking delivery availability…
               </p>
             )}
 
+            {/* Search results */}
             {searchResults.length > 0 && (
               <div className="border border-gray-200 rounded-xl overflow-hidden">
                 {searchResults.map((r, i) => (
@@ -332,6 +388,25 @@ const LocationPickerPopup = ({ isOpen, onClose, onLocationSelected, anchorRef, m
                     </div>
                   </button>
                 ))}
+              </div>
+            )}
+
+            {/* Recent locations */}
+            {showRecent && (
+              <div>
+                <p className="text-[10px] font-bold text-gray-400 uppercase mb-2">Recent Locations</p>
+                <div className="border border-gray-200 rounded-xl overflow-hidden">
+                  {recentLocations.map((loc, i) => (
+                    <button key={i} onClick={() => handleSelectRecent(loc)} disabled={validating}
+                      className="w-full flex items-center gap-2 px-3 py-2.5 border-b border-gray-100 last:border-0 hover:bg-gray-50 text-left disabled:opacity-60">
+                      <i className="ri-time-line text-gray-400 text-sm flex-shrink-0"></i>
+                      <div className="flex-1 min-w-0">
+                        <p className="font-semibold text-xs text-gray-900 truncate">{loc.shortName}</p>
+                        {loc.address && <p className="text-[10px] text-gray-500 truncate">{loc.address}</p>}
+                      </div>
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
           </div>
@@ -349,70 +424,64 @@ const LocationPickerPopup = ({ isOpen, onClose, onLocationSelected, anchorRef, m
         style={{ ...cardStyle, width: 500, border: '1px solid #e5e7eb' }}
       >
         <div className="p-5">
-          {/* Intro row */}
-          <div className="flex items-start gap-3 mb-5">
-            <div className="w-10 h-10 rounded-full border-2 border-green-500 flex items-center justify-center flex-shrink-0">
-              <i className="ri-map-pin-line text-green-600 text-lg"></i>
-            </div>
-            <div className="flex-1">
-              <p className="text-green-600 font-semibold text-sm mb-0.5">Welcome to SriramMart</p>
-              <p className="text-gray-700 text-sm leading-snug">Please provide your delivery location to see products at nearby store</p>
+          {/* Header */}
+          <div className="flex items-center justify-between mb-4">
+            <div>
+              <p className="font-bold text-gray-900 text-base">Select delivery location</p>
+              <p className="text-xs text-gray-500 mt-0.5">Delivery options vary by location</p>
             </div>
             {!mandatory && (
-              <button onClick={onClose} className="text-gray-400 hover:text-gray-600 flex-shrink-0">
+              <button onClick={onClose} className="text-gray-400 hover:text-gray-600">
                 <i className="ri-close-line text-xl"></i>
               </button>
             )}
           </div>
 
-          {/* Detect + OR + Search on same row */}
-          <div className="flex items-center gap-3">
-            <button
-              onClick={handleDetect}
-              disabled={detecting || validating}
-              className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-bold text-white text-sm flex-shrink-0 disabled:opacity-60 transition-opacity"
-              style={{ backgroundColor: '#0c831f' }}
-            >
-              {detecting
-                ? <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-                : <i className="ri-navigation-line text-base"></i>}
-              {detecting ? 'Detecting…' : 'Detect my location'}
-            </button>
-
-            <div className="flex items-center gap-2 flex-shrink-0">
-              <div className="w-px h-7 bg-gray-300"></div>
-              <span className="text-xs text-gray-400 font-bold">OR</span>
-              <div className="w-px h-7 bg-gray-300"></div>
+          {/* Use current location — prominent green button */}
+          <button
+            onClick={handleDetect}
+            disabled={detecting || validating}
+            className="w-full flex items-center gap-3 px-4 py-3 rounded-xl mb-4 disabled:opacity-60 transition-all"
+            style={{ backgroundColor: '#e8f5e9', border: '1.5px solid #4caf50' }}
+          >
+            {detecting
+              ? <div className="w-5 h-5 border-2 border-green-600 border-t-transparent rounded-full animate-spin flex-shrink-0"></div>
+              : <i className="ri-navigation-fill text-green-600 text-lg flex-shrink-0"></i>}
+            <div className="text-left">
+              <p className="text-sm font-bold text-green-700">{detecting ? 'Detecting your location…' : 'Use current location'}</p>
+              {!detecting && <p className="text-xs text-green-600">Using GPS</p>}
             </div>
+          </button>
 
-            <div className="relative flex-1">
-              <input
-                ref={inputRef}
-                type="text"
-                value={searchQuery}
-                onChange={(e) => handleSearch(e.target.value)}
-                placeholder="search delivery location"
-                className="w-full px-4 py-2.5 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-green-400"
-                style={{ border: '1.5px solid #d1d5db' }}
-              />
-              {searching && (
-                <div className="absolute right-3 top-1/2 -translate-y-1/2">
-                  <div className="w-3.5 h-3.5 border-2 border-green-500 border-t-transparent rounded-full animate-spin"></div>
-                </div>
-              )}
-            </div>
+          {/* Search input */}
+          <div className="relative mb-1">
+            <i className="ri-search-line absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400"></i>
+            <input
+              ref={inputRef}
+              type="text"
+              value={searchQuery}
+              onChange={(e) => handleSearch(e.target.value)}
+              placeholder="Search for area, street name…"
+              className="w-full pl-10 pr-4 py-2.5 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-green-400"
+              style={{ border: '1.5px solid #d1d5db' }}
+            />
+            {searching && (
+              <div className="absolute right-3 top-1/2 -translate-y-1/2">
+                <div className="w-3.5 h-3.5 border-2 border-green-500 border-t-transparent rounded-full animate-spin"></div>
+              </div>
+            )}
           </div>
 
           {/* Error / validating */}
           {error && (
-            <p className="text-red-600 text-sm mt-3 flex items-center gap-1.5">
+            <p className="text-red-600 text-sm mt-2 flex items-center gap-1.5">
               <i className="ri-error-warning-line flex-shrink-0"></i>{error}
             </p>
           )}
           {validating && (
-            <p className="text-gray-500 text-sm mt-3 flex items-center gap-1.5">
+            <p className="text-gray-500 text-sm mt-2 flex items-center gap-1.5">
               <div className="w-3.5 h-3.5 border-2 border-green-500 border-t-transparent rounded-full animate-spin"></div>
-              Checking availability…
+              Checking delivery availability…
             </p>
           )}
 
@@ -429,6 +498,25 @@ const LocationPickerPopup = ({ isOpen, onClose, onLocationSelected, anchorRef, m
                   </div>
                 </button>
               ))}
+            </div>
+          )}
+
+          {/* Recent locations */}
+          {showRecent && (
+            <div className="mt-3">
+              <p className="text-xs font-bold text-gray-400 uppercase mb-2">Recent Locations</p>
+              <div className="border border-gray-200 rounded-xl overflow-hidden">
+                {recentLocations.map((loc, i) => (
+                  <button key={i} onClick={() => handleSelectRecent(loc)} disabled={validating}
+                    className="w-full flex items-center gap-3 px-4 py-3 border-b border-gray-100 last:border-0 hover:bg-gray-50 text-left disabled:opacity-60">
+                    <i className="ri-time-line text-gray-400 flex-shrink-0"></i>
+                    <div className="flex-1 min-w-0">
+                      <p className="font-semibold text-sm text-gray-900 truncate">{loc.shortName}</p>
+                      {loc.address && <p className="text-xs text-gray-500 truncate">{loc.address}</p>}
+                    </div>
+                  </button>
+                ))}
+              </div>
             </div>
           )}
         </div>

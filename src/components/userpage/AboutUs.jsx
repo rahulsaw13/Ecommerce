@@ -1,5 +1,6 @@
 // utils
 import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 
 // Components
 import UserLoader from '@userpage-pages/UserLoader';
@@ -19,6 +20,7 @@ import AboutUs4Svg from "@assets/about-us4.svg";
 import Image from "@common/Image";
 
 const AboutUs = () => {
+  const navigate = useNavigate();
   const [loader, setLoader] = useState(false);
   const [menuList, setMenuList] = useState([]);
   const [footerRangeList, setFooterRangeList] = useState([]);
@@ -51,8 +53,14 @@ const AboutUs = () => {
         <>
           <Header onSearch={handleSearch} />
 
+          <div className="container mx-auto mt-20 px-4 pt-4 text-sm text-gray-600">
+            <span className="cursor-pointer hover:text-green-700" onClick={() => navigate('/')}>Home</span>
+            <span className="mx-2">{'>'}</span>
+            <span className="text-gray-800 font-medium">About Us</span>
+          </div>
+
           {/* Hero Section */}
-          <div className="container mx-auto mt-16 px-4 py-12 text-center">
+          <div className="container mx-auto mt-4 px-4 py-12 text-center">
             <h1 className="text-[#1D2E43] font-[playfair] text-[2.5rem] sm:text-[3rem] md:text-[3.5rem] font-bold">
               About Us
             </h1>

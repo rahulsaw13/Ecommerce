@@ -1504,7 +1504,7 @@ function CategoryTabBar({ categories, activeCategoryId, onCategoryChange }) {
         return (
           <Item
             key={categoryId || categoryName}
-            onClick={() => onCategoryChange ? onCategoryChange(categoryId, categoryName) : navigate(`/category?id=${categoryId}`)}
+            onClick={() => onCategoryChange ? onCategoryChange(categoryId, categoryName) : navigate(`/category?id=${encodeURIComponent(categoryName)}`)}
             isActive={activeCategoryId === categoryId}
             icon={icon}
             imageUrl={imageUrl}

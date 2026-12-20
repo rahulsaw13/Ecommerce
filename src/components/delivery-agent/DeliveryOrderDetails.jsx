@@ -30,7 +30,7 @@ const DeliveryOrderDetails = () => {
 
   // Live GPS tracking — agent must click "Start Delivery" to begin sharing location
   const [trackingStarted, setTrackingStarted] = useState(false);
-  const trackableStatuses = ['shipped', 'out for delivery', 'Out for delivery'];
+  const trackableStatuses = ['shipped', 'out for delivery', 'Out for delivery', 'In progress', 'in progress'];
   const canTrack = trackableStatuses.includes(order?.order_status);
   const trackingOrderId = (canTrack && trackingStarted) ? orderId : null;
   const { gpsError } = useDeliveryLocationTracker(trackingOrderId);

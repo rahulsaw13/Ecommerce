@@ -181,7 +181,9 @@ _authAxios.interceptors.response.use(
   (res) => res,
   (err) => {
     if (err.response?.status === 401) {
-      console.log("Unauthorized");
+      localStorage.removeItem("token");
+      localStorage.removeItem("userDetails");
+      window.location.href = "/sign-in";
     }
     return Promise.reject(err);
   }
@@ -212,8 +214,10 @@ const allApiWithHeaderToken = (url, data, method, contentType) => {
         Object.keys(data).forEach((key) => payload.append(key, data[key]));
       }
     }
-    if (method === "put") return _authAxios.put(cleanUrl, payload, { headers });
-    return _authAxios.post(cleanUrl, payload, { headers });
+    // null removes the instance-level Content-Type so browser sets multipart/form-data with boundary
+    const multipartHeaders = { ...headers, "Content-Type": null };
+    if (method === "put") return _authAxios.put(cleanUrl, payload, { headers: multipartHeaders });
+    return _authAxios.post(cleanUrl, payload, { headers: multipartHeaders });
   }
 
   if (method === "post") return _authAxios.post(cleanUrl, data, { headers });

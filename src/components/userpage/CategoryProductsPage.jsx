@@ -28,12 +28,13 @@ const CategoryProductsPage = () => {
   const [selectedSubCategory, setSelectedSubCategory] = useState(null);
   const [loading, setLoading] = useState(true);
   const [sortBy, setSortBy] = useState('default');
-  const [selectedBrand, setSelectedBrand] = useState('all');
+  const [selectedBrand, setSelectedBrand] = useState([]);
   const [showFilterModal, setShowFilterModal] = useState(false);
   const [activeFilterTab, setActiveFilterTab] = useState('brands');
   const [showVariantModal, setShowVariantModal] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [selectedVariant, setSelectedVariant] = useState(null);
+  const [hoveredVariantIndex, setHoveredVariantIndex] = useState(0);
   const [addingToCart, setAddingToCart] = useState(false);
   const [cartItems, setCartItems] = useState({});
   const [cartItemIds, setCartItemIds] = useState({}); // productId â†’ cart_item_id
@@ -42,7 +43,7 @@ const CategoryProductsPage = () => {
 
   // Temporary filter states (only applied when user clicks "Apply")
   const [tempSortBy, setTempSortBy] = useState('default');
-  const [tempSelectedBrand, setTempSelectedBrand] = useState('all');
+  const [tempSelectedBrand, setTempSelectedBrand] = useState([]);
 
   useEffect(() => {
     if (categoryName || searchQuery) {
@@ -99,9 +100,9 @@ const CategoryProductsPage = () => {
     }
 
     // Apply brand filter
-    if (selectedBrand !== 'all') {
-      filtered = filtered.filter(product => 
-        product.brand === selectedBrand
+    if (selectedBrand.length > 0) {
+      filtered = filtered.filter(product =>
+        selectedBrand.includes(product.brand)
       );
     }
 
@@ -291,7 +292,9 @@ const CategoryProductsPage = () => {
   };
 
   const handleBrandSelect = (brand) => {
-    setTempSelectedBrand(brand);
+    setTempSelectedBrand(prev =>
+      prev.includes(brand) ? prev.filter(b => b !== brand) : [...prev, brand]
+    );
   };
 
   const handleSortSelect = (sort) => {
@@ -299,10 +302,10 @@ const CategoryProductsPage = () => {
   };
 
   const openFilterModal = (tab) => {
-    // Sync temporary state with current state when opening modal
-    setTempSelectedBrand(selectedBrand);
+    setTempSelectedBrand([...selectedBrand]);
     setTempSortBy(sortBy);
-    setActiveFilterTab(tab);
+    // Fall back to sortby if no brand data available
+    setActiveFilterTab(tab === 'brands' && getBrands().length === 0 ? 'sortby' : tab);
     setShowFilterModal(true);
   };
 
@@ -314,9 +317,9 @@ const CategoryProductsPage = () => {
   };
 
   const clearFilters = () => {
-    setTempSelectedBrand('all');
+    setTempSelectedBrand([]);
     setTempSortBy('default');
-    setSelectedBrand('all');
+    setSelectedBrand([]);
     setSortBy('default');
   };
 
@@ -325,6 +328,7 @@ const CategoryProductsPage = () => {
     if (variants.length > 1) {
       setSelectedProduct({ ...product, variants });
       setSelectedVariant(null);
+      setHoveredVariantIndex(0);
       setShowVariantModal(true);
     } else if (variants.length === 1) {
       addToCart(product, variants[0]);
@@ -559,15 +563,6 @@ const CategoryProductsPage = () => {
               {/* Mobile Filters - Horizontal Scroll - Aligned Right */}
               <div className="md:hidden sticky top-[60px] bg-gray-50 z-40 px-4 py-3 overflow-x-auto" style={{ marginRight: '6px' }}>
                 <div className="flex gap-2 min-w-max justify-end">
-                  {getBrands().length > 0 && (
-                    <button
-                      onClick={() => openFilterModal('brands')}
-                      className="px-3 py-1.5 rounded-full bg-[#0c831f] text-white text-xs font-semibold whitespace-nowrap flex items-center gap-1"
-                    >
-                      Brands <i className="ri-arrow-down-s-line text-sm"></i>
-                    </button>
-                  )}
-
                   <button
                     onClick={() => openFilterModal('sortby')}
                     className="px-3 py-1.5 rounded-full bg-[#0c831f] text-white text-xs font-semibold whitespace-nowrap flex items-center gap-1"
@@ -583,16 +578,6 @@ const CategoryProductsPage = () => {
                 </div>
 
                 <div className="flex items-center gap-2">
-                  {getBrands().length > 0 && (
-                    <button
-                      onClick={() => openFilterModal('brands')}
-                      className="bg-[#0c831f] hover:bg-green-800 text-white px-4 py-2 rounded-lg text-sm font-semibold shadow-sm flex items-center gap-2"
-                    >
-                      <span>Brands</span>
-                      <i className="ri-arrow-down-s-fill text-gray-900"></i>
-                    </button>
-                  )}
-
                   <button
                     onClick={() => openFilterModal('sortby')}
                     className="bg-[#0c831f] hover:bg-green-800 text-white px-4 py-2 rounded-lg text-sm font-semibold shadow-sm flex items-center gap-2"
@@ -830,22 +815,34 @@ const CategoryProductsPage = () => {
           setSelectedVariant(null);
         }}>
           <div className="bg-white rounded-xl p-6 max-w-md w-full mx-4 shadow-2xl" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-bold text-gray-900">{decodeHtml(selectedProduct.name)}</h3>
+            <div className="flex items-start justify-between mb-4">
+              <div className="flex items-center gap-3 flex-1 min-w-0">
+                {/* Variant image — changes on hover */}
+                {(() => {
+                  const imgs = selectedProduct.images || [];
+                  const src = imgs[hoveredVariantIndex] || imgs[0] || selectedProduct.image_url;
+                  return src ? (
+                    <div className="w-16 h-16 rounded-lg overflow-hidden bg-gray-100 flex-shrink-0 border border-gray-200">
+                      <img src={src} alt={selectedProduct.name} className="w-full h-full object-contain p-1" />
+                    </div>
+                  ) : null;
+                })()}
+                <h3 className="text-lg font-bold text-gray-900 leading-tight">{decodeHtml(selectedProduct.name)}</h3>
+              </div>
               <button
                 onClick={() => {
                   setShowVariantModal(false);
                   setSelectedProduct(null);
                   setSelectedVariant(null);
                 }}
-                className="text-gray-400 hover:text-gray-600 transition-colors"
+                className="text-gray-400 hover:text-gray-600 transition-colors ml-2 flex-shrink-0"
               >
                 <i className="ri-close-line text-2xl"></i>
               </button>
             </div>
 
             <div className="space-y-3">
-              {selectedProduct.variants?.map((variant) => {
+              {selectedProduct.variants?.map((variant, variantIdx) => {
                 // Map API fields: actualPrice = MRP, discountedPrice = selling price
                 const mrp = parseFloat(variant?.actualPrice || variant?.mrp || 0);
                 const sellingPrice = parseFloat(variant?.discountedPrice || variant?.selling_price || variant?.price || 0);
@@ -863,12 +860,20 @@ const CategoryProductsPage = () => {
                 const key = vKey || `${variant.product_id}_${variant.weight}`;
                 const isUpdating = updatingQuantity[key];
 
+                const variantImg = (selectedProduct.images || [])[variantIdx] || null;
                 return (
                   <div
                     key={variant.weight ? `${variant.productVariantId}_${variant.weight}` : (variant.productVariantId ?? variant.product_id)}
                     className="border border-gray-200 rounded-lg p-4 hover:border-green-500 hover:bg-green-50 transition-all"
+                    onMouseEnter={() => setHoveredVariantIndex(variantIdx)}
+                    onTouchStart={() => setHoveredVariantIndex(variantIdx)}
                   >
                     <div className="flex items-center justify-between">
+                      {variantImg && (
+                        <div className="w-10 h-10 rounded bg-gray-100 overflow-hidden flex-shrink-0 mr-3 border border-gray-200">
+                          <img src={variantImg} alt={variant.weight} className="w-full h-full object-contain p-0.5" />
+                        </div>
+                      )}
                       <div className="flex-1">
                         <div className="flex items-center gap-2 mb-2">
                           <span className="text-sm font-semibold text-gray-900">{variant.weight}</span>
@@ -952,16 +957,18 @@ const CategoryProductsPage = () => {
             </div>
 
             <div className="flex border-b border-gray-200">
-              <button
-                onClick={() => setActiveFilterTab('brands')}
-                className={`flex-1 py-3 text-sm font-medium transition-colors ${
-                  activeFilterTab === 'brands'
-                    ? 'text-green-700 border-b-2 border-yellow-600'
-                    : 'text-gray-600 hover:text-gray-900'
-                }`}
-              >
-                Brands
-              </button>
+              {getBrands().length > 0 && (
+                <button
+                  onClick={() => setActiveFilterTab('brands')}
+                  className={`flex-1 py-3 text-sm font-medium transition-colors ${
+                    activeFilterTab === 'brands'
+                      ? 'text-green-700 border-b-2 border-yellow-600'
+                      : 'text-gray-600 hover:text-gray-900'
+                  }`}
+                >
+                  Brands
+                </button>
+              )}
               <button
                 onClick={() => setActiveFilterTab('sortby')}
                 className={`flex-1 py-3 text-sm font-medium transition-colors ${
@@ -975,7 +982,7 @@ const CategoryProductsPage = () => {
             </div>
 
             <div className="flex-1 overflow-y-auto p-4">
-              {activeFilterTab === 'brands' ? (
+              {activeFilterTab === 'brands' && getBrands().length > 0 ? (
                 <div className="space-y-2">
                   <div className="mb-4">
                     <div className="relative">
@@ -1000,7 +1007,7 @@ const CategoryProductsPage = () => {
                     >
                       <input
                         type="checkbox"
-                        checked={tempSelectedBrand === brand}
+                        checked={tempSelectedBrand.includes(brand)}
                         onChange={() => handleBrandSelect(brand)}
                         className="w-4 h-4 text-green-700 border-gray-300 rounded focus:ring-green-500"
                       />

@@ -40,6 +40,7 @@ const DeliveryMap = ({ storeLocation, agentLocation, customerLocation, height = 
   const mapRef = useRef(null);
   const mapInstanceRef = useRef(null);
   const markersRef = useRef({});
+  const routeLineRef = useRef(null);
 
   useEffect(() => {
     if (!mapRef.current || mapInstanceRef.current) return;
@@ -54,7 +55,7 @@ const DeliveryMap = ({ storeLocation, agentLocation, customerLocation, height = 
     return () => { map.remove(); mapInstanceRef.current = null; };
   }, []);
 
-  // Update markers whenever locations change
+  // Update markers and route line whenever locations change
   useEffect(() => {
     const map = mapInstanceRef.current;
     if (!map) return;
@@ -76,6 +77,25 @@ const DeliveryMap = ({ storeLocation, agentLocation, customerLocation, height = 
     setMarker('store', storeLocation, storeIcon, '<b>Store</b>');
     setMarker('agent', agentLocation, agentIcon, '<b>Delivery Agent</b>');
     setMarker('customer', customerLocation, customerIcon, '<b>Delivery Address</b>');
+
+    // Draw route line: store → agent → customer (whichever are available)
+    const routePoints = [storeLocation, agentLocation, customerLocation]
+      .filter(loc => loc && loc.lat && loc.lng)
+      .map(loc => [loc.lat, loc.lng]);
+
+    if (routeLineRef.current) {
+      routeLineRef.current.remove();
+      routeLineRef.current = null;
+    }
+    if (routePoints.length >= 2) {
+      routeLineRef.current = L.polyline(routePoints, {
+        color: '#1a73e8',
+        weight: 4,
+        opacity: 0.85,
+        dashArray: '10, 6',
+        lineJoin: 'round',
+      }).addTo(map);
+    }
 
     if (bounds.length > 1) map.fitBounds(bounds, { padding: [40, 40] });
     else if (bounds.length === 1) map.setView(bounds[0], 14);

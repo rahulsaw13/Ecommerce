@@ -158,6 +158,11 @@ const ProductsPage = () => {
       <Header />
       <div className="pt-[160px] md:pt-[100px] px-4 py-8 pb-20 md:pb-8">
         <div className="max-w-[1320px] mx-auto">
+          <div className="text-sm text-gray-600 mb-4">
+            <span className="cursor-pointer hover:text-green-700" onClick={() => navigate('/')}>Home</span>
+            <span className="mx-2">{'>'}</span>
+            <span className="text-gray-800 font-medium">All Products</span>
+          </div>
           <h1 className="text-2xl md:text-3xl font-bold text-gray-900 mb-6">All Products</h1>
           
           {products.length === 0 ? (

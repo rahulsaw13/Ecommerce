@@ -262,6 +262,14 @@ const ProductDescription = () => {
 
   const changeHandler = (variant) => {
     setSelectedVariant(variant);
+    if (variant?.image_url) {
+      setActiveImageIndex(0);
+    } else {
+      const variants = product?.product_variants || [];
+      const idx = variants.findIndex(v => v.id === variant.id || v.productVariantId === variant.productVariantId);
+      const imgCount = (product.images?.length > 0 ? product.images : [product.image_url]).length;
+      setActiveImageIndex(idx >= 0 && idx < imgCount ? idx : 0);
+    }
   };
 
   const fetchMenuList = () => {
@@ -381,7 +389,8 @@ const ProductDescription = () => {
     ? Math.round(((selectedMrp - selectedSellingPrice) / selectedMrp) * 100)
     : 0;
 
-  const productImages = (product.images?.length > 0 ? product.images : null)
+  const productImages = (selectedVariant?.image_url ? [selectedVariant.image_url] : null)
+    || (product.images?.length > 0 ? product.images : null)
     || (product.image_url ? [product.image_url] : []);
 
   const prevImage = () => setActiveImageIndex(i => (i - 1 + productImages.length) % productImages.length);
@@ -530,7 +539,7 @@ const ProductDescription = () => {
                             {variant?.net_weight > 0 ? `${variant.net_weight} ${variant.weight}` : variant?.weight}
                             {isOutOfStock && <span className="block text-[10px] font-normal">Out of stock</span>}
                           </p>
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex flex-col">
                             <span className={`text-base font-bold ${isSelected ? 'text-gray-900' : 'text-gray-400'}`}>
                               ₹{sellingPrice.toFixed(sellingPrice % 1 === 0 ? 0 : 1)}
                             </span>
@@ -708,10 +717,6 @@ const ProductDescription = () => {
                           alt={recProduct.name}
                           className="w-full h-32 object-cover rounded-lg"
                         />
-                        <div className="absolute top-2 left-2 bg-yellow-400 rounded px-2 py-1 flex items-center gap-1">
-                          <i className="ri-time-line text-xs"></i>
-                          <span className="text-xs font-semibold">30 min</span>
-                        </div>
                       </div>
                       
                       <h3 className="text-sm font-semibold text-gray-900 mb-1 line-clamp-2 min-h-[40px]">
@@ -876,8 +881,8 @@ const ProductDescription = () => {
                       {isOutOfStock && <span className="block text-[9px] font-normal">Out of stock</span>}
                     </p>
 
-                    {/* Price Row - Selling Price and MRP side by side */}
-                    <div className="flex items-center gap-1">
+                    {/* Price Row - Selling Price and MRP stacked */}
+                    <div className="flex flex-col">
                       <span className={`text-sm font-bold ${isSelected ? 'text-gray-900' : 'text-gray-400'}`}>
                         ₹{sellingPrice.toFixed(sellingPrice % 1 === 0 ? 0 : 1)}
                       </span>
@@ -1034,11 +1039,6 @@ const ProductDescription = () => {
                           alt={recProduct.name}
                           className="w-full h-28 object-cover rounded-lg"
                         />
-                        {/* 30 mins badge */}
-                        <div className="absolute top-1.5 left-1.5 bg-yellow-400 rounded px-1.5 py-0.5 flex items-center gap-0.5">
-                          <i className="ri-time-line text-[10px]"></i>
-                          <span className="text-[9px] font-semibold">30 min</span>
-                        </div>
                       </div>
                       
                       {/* Product Name */}

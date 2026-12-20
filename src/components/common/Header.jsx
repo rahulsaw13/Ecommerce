@@ -721,6 +721,7 @@ import useWishlistStore from '../../useWishlistStore';
 
 // Redux actions
 import { logoutUser, clearUserProfile, fetchUserProfile } from '../../redux/slices/authSlice';
+import allApi from '@api/api';
 import { clearCart } from '../../redux/slices/cartSlice';
 
 const Header = ({ onSearch }) => {
@@ -733,9 +734,10 @@ const Header = ({ onSearch }) => {
   // Redux state
   const { user: userProfile, isAuthenticated, loading: authLoading } = useSelector((state) => state.auth);
   const { items: cartItems } = useSelector((state) => state.cart);
-  
   // Local state
   const [searchQuery, setSearchQuery] = useState('');
+  const [showSuggestions, setShowSuggestions] = useState(false);
+  const [suggestions, setSuggestions] = useState([]);
   const [placeholder, setPlaceholder] = useState('');
   const [isListening, setIsListening] = useState(false);
   const [cartCount, setCartCount] = useState(0);
@@ -826,27 +828,27 @@ const Header = ({ onSearch }) => {
       if (theme) localStorage.setItem("theme", theme);
       
       showSuccessToast(t("logged_out_successfully") || "Logged out successfully! See you soon!");
-      
+
       setTimeout(() => {
         navigate('/');
-      }, 1500);
+      }, 300);
     } catch (error) {
       console.error('Logout error:', error);
-      
+
       // Even if API fails, clear local data for better UX
       let theme = localStorage.getItem("theme");
       localStorage.removeItem("userDetails");
       localStorage.removeItem("token");
       if (theme) localStorage.setItem("theme", theme);
-      
+
       dispatch(clearCart());
       dispatch(clearUserProfile());
-      
+
       showSuccessToast(t("logged_out_successfully") || "Logged out successfully! See you soon!");
-      
+
       setTimeout(() => {
         navigate('/');
-      }, 1500);
+      }, 300);
     }
   };
 
@@ -946,23 +948,42 @@ const Header = ({ onSearch }) => {
     };
   }, [isListening]);
 
-  // Debounced auto-navigate while typing
-  useEffect(() => {
-    if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
-    if (searchQuery.trim().length >= 2) {
-      searchTimeoutRef.current = setTimeout(() => {
-        navigate(`/category?search=${encodeURIComponent(searchQuery.trim())}`);
-      }, 500);
-    }
-    return () => { if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current); };
-  }, [searchQuery, navigate]);
-
   const handleSearchSubmit = (e) => {
     e.preventDefault();
     if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
+    setShowSuggestions(false);
     if (searchQuery.trim().length >= 2) {
       navigate(`/category?search=${encodeURIComponent(searchQuery.trim())}`);
     }
+  };
+
+  useEffect(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (q.length < 2) { setSuggestions([]); return; }
+    const t = setTimeout(async () => {
+      try {
+        const res = await allApi.get('user_dashboard/all_active_products');
+        const products = res.data?.products || (Array.isArray(res.data) ? res.data : []);
+        const seen = new Set();
+        const names = [];
+        for (const p of products) {
+          if (p.name && p.name.toLowerCase().includes(q) && !seen.has(p.name)) {
+            seen.add(p.name);
+            names.push(p.name);
+          }
+          if (names.length >= 8) break;
+        }
+        setSuggestions(names);
+      } catch { setSuggestions([]); }
+    }, 300);
+    return () => clearTimeout(t);
+  }, [searchQuery]);
+
+  const handleSuggestionClick = (name) => {
+    setSearchQuery(name);
+    setShowSuggestions(false);
+    setSuggestions([]);
+    navigate(`/category?search=${encodeURIComponent(name.trim())}`);
   };
 
   const handleVoiceSearch = () => {
@@ -1096,6 +1117,19 @@ const Header = ({ onSearch }) => {
               <i className="ri-arrow-go-back-line text-gray-600 text-base"></i>
             </div>
             <span className="text-sm font-medium text-gray-700 group-hover:text-gray-900">My Returns</span>
+          </button>
+        )
+      },
+      {
+        template: () => (
+          <button
+            onClick={() => navigate('/add-address')}
+            className="w-full px-4 py-2.5 flex items-center gap-3 hover:bg-gray-50 transition-colors group"
+          >
+            <div className="w-8 h-8 rounded-lg bg-gray-100 flex items-center justify-center group-hover:bg-gray-200 transition-colors">
+              <i className="ri-map-pin-2-line text-gray-600 text-base"></i>
+            </div>
+            <span className="text-sm font-medium text-gray-700 group-hover:text-gray-900">Address Book</span>
           </button>
         )
       },
@@ -1300,10 +1334,6 @@ const Header = ({ onSearch }) => {
                   </div>
                 </button>
 
-                <div className="bg-white px-3 py-1 rounded-md shadow-sm ml-2 flex-shrink-0">
-                  <p className="text-[10px] text-gray-600 font-medium leading-tight">Delivers in</p>
-                  <p className="text-sm font-bold text-gray-900 leading-tight whitespace-nowrap">30 minutes</p>
-                </div>
               </div>
 
               <form onSubmit={handleSearchSubmit} className="mb-0">
@@ -1312,7 +1342,9 @@ const Header = ({ onSearch }) => {
                   <input
                     type="text"
                     value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
+                    onChange={(e) => { setSearchQuery(e.target.value); setShowSuggestions(true); }}
+                    onBlur={() => setTimeout(() => setShowSuggestions(false), 150)}
+                    onKeyDown={(e) => e.key === 'Escape' && setShowSuggestions(false)}
                     placeholder={placeholder}
                     className="w-full pl-10 pr-12 py-2.5 bg-white border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-300 text-sm"
                   />
@@ -1326,6 +1358,17 @@ const Header = ({ onSearch }) => {
                   >
                     <i className={`${isListening ? 'ri-mic-fill' : 'ri-mic-line'} text-lg`}></i>
                   </button>
+                  {showSuggestions && suggestions.length > 0 && (
+                    <ul className="absolute top-full left-0 right-0 mt-1 bg-white border border-gray-200 rounded-lg shadow-lg z-50 max-h-52 overflow-y-auto">
+                      {suggestions.map((name, i) => (
+                        <li key={i} onMouseDown={() => handleSuggestionClick(name)}
+                          className="px-4 py-2.5 text-sm text-gray-800 hover:bg-green-50 cursor-pointer flex items-center gap-2 border-b border-gray-50 last:border-0">
+                          <i className="ri-search-line text-gray-400 text-sm flex-shrink-0"></i>
+                          <span>{name}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
               </form>
             </div>
@@ -1350,9 +1393,6 @@ const Header = ({ onSearch }) => {
                         <span className="text-[1.6rem] font-bold leading-none" style={{ color: '#1a5c2e' }}>Sriram</span>
                         <span className="text-2xl font-bold leading-none" style={{ color: '#F5B800' }}>Mart</span>
                       </div>
-                      <div className="text-[9px] text-center text-gray-800 leading-tight -mt-0.5 max-w-[120px]">
-                        Fresh Grocery Delivery in 30 minutes
-                      </div>
                     </div>
                   </div>
                 </div>
@@ -1362,9 +1402,6 @@ const Header = ({ onSearch }) => {
                   className="text-left hover:opacity-80 transition-opacity"
                   onClick={() => setShowLocationPicker(true)}
                 >
-                  <div className="font-bold text-gray-900 text-base leading-tight">
-                    Delivery in 30 minutes
-                  </div>
                   <div className="flex items-center gap-0.5 mt-0.5">
                     <span className="text-sm text-gray-700 leading-tight">
                       {locationLabel ? locationLabel : 'Select Location'}
@@ -1380,7 +1417,9 @@ const Header = ({ onSearch }) => {
                   <input
                     type="text"
                     value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
+                    onChange={(e) => { setSearchQuery(e.target.value); setShowSuggestions(true); }}
+                    onBlur={() => setTimeout(() => setShowSuggestions(false), 150)}
+                    onKeyDown={(e) => e.key === 'Escape' && setShowSuggestions(false)}
                     placeholder={placeholder}
                     className="w-full pl-10 pr-20 py-2 bg-white border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-300 text-sm"
                   />
@@ -1396,6 +1435,17 @@ const Header = ({ onSearch }) => {
                       <i className={`${isListening ? 'ri-mic-fill' : 'ri-mic-line'} text-lg`}></i>
                     </button>
                   </div>
+                  {showSuggestions && suggestions.length > 0 && (
+                    <ul className="absolute top-full left-0 right-0 mt-1 bg-white border border-gray-200 rounded-lg shadow-lg z-50 max-h-52 overflow-y-auto">
+                      {suggestions.map((name, i) => (
+                        <li key={i} onMouseDown={() => handleSuggestionClick(name)}
+                          className="px-4 py-2.5 text-sm text-gray-800 hover:bg-green-50 cursor-pointer flex items-center gap-2 border-b border-gray-50 last:border-0">
+                          <i className="ri-search-line text-gray-400 text-sm flex-shrink-0"></i>
+                          <span>{name}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
               </form>
 

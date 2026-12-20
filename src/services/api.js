@@ -23,12 +23,30 @@ const API = axios.create({
 
 // Interceptor to fix duplicate /api/v1/ in URLs
 API.interceptors.request.use((config) => {
-  // Remove duplicate 'api/v1' from URL
   if (config.url && config.url.includes('api/v1/')) {
     config.url = config.url.replace('api/v1/', '');
   }
   config.headers["X-Tenant-Domain"] = typeof window !== "undefined" ? window.location.hostname : "localhost";
+  const token = localStorage.getItem("token");
+  if (token) {
+    let t = token;
+    try { t = JSON.parse(token); } catch (e) {}
+    const auth = String(t).startsWith("Bearer ") ? String(t) : `Bearer ${t}`;
+    config.headers["Authorization"] = auth;
+  }
   return config;
 });
+
+API.interceptors.response.use(
+  (res) => res,
+  (err) => {
+    if (err.response?.status === 401) {
+      localStorage.removeItem("token");
+      localStorage.removeItem("userDetails");
+      window.location.href = "/sign-in";
+    }
+    return Promise.reject(err);
+  }
+);
 
 export default API;

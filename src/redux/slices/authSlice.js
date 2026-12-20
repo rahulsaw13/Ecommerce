@@ -354,10 +354,9 @@ const authSlice = createSlice({
       state.isAuthenticated = !!action.payload;
     },
     checkAuth: (state) => {
-      const token = localStorage.getItem("token");
       const userDetails = localStorage.getItem("userDetails");
-      
-      if (token && userDetails) {
+      // OTP users have userDetails but no JWT token — still authenticated for ecommerce operations
+      if (userDetails) {
         try {
           state.user = JSON.parse(userDetails);
           state.isAuthenticated = true;

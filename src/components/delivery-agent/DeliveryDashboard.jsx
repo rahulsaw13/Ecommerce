@@ -36,13 +36,14 @@ const DeliveryDashboard = () => {
   
   // Filter states
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
+  const [selectedDate, setSelectedDate] = useState("");
   const today = new Date().toISOString().split('T')[0];
   const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
   const [fromDate, setFromDate] = useState(thirtyDaysAgo);
   const [toDate, setToDate] = useState(today);
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [expandedOrderId, setExpandedOrderId] = useState(null); // For accordion
+  const [summary, setSummary] = useState({ pending_orders: 0, delivered_orders: 0, tip_collected: 0, tip_pending: 0 });
 
   // Get user details from localStorage
   const userDetails = JSON.parse(localStorage.getItem('userDetails') || '{}');
@@ -61,7 +62,12 @@ const DeliveryDashboard = () => {
       image_url: ""
     },
     validationSchema,
-    onSubmit: (values) => {
+    onSubmit: async (values) => {
+      try {
+        await allApiWithHeaderToken(API_CONSTANTS.DELIVERY_UPDATE_PROFILE, { name: values.name }, 'put');
+      } catch (e) {
+        // non-fatal — still update localStorage so UI reflects change this session
+      }
       const updatedUserDetails = {
         ...userDetails,
         name: values.name,
@@ -143,6 +149,17 @@ const DeliveryDashboard = () => {
     fetchAssignedOrders();
   }, [debouncedSearch, selectedDate, fromDate, toDate, viewMode]);
 
+  useEffect(() => {
+    fetchSummary();
+  }, []);
+
+  const fetchSummary = async () => {
+    try {
+      const res = await allApiWithHeaderToken("api/v1/delivery_agent/summary", "", "get");
+      if (res.status === 200) setSummary(res.data);
+    } catch (_) {}
+  };
+
   // Debounce search query
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -173,7 +190,8 @@ const DeliveryDashboard = () => {
       const response = await allApiWithHeaderToken(url, "", "get");
 
       if (response.status === 200) {
-        setOrders(response.data.orders ?? []);
+        const raw = response.data.orders ?? [];
+        setOrders([...raw].sort((a, b) => b.id - a.id));
       }
     } catch (error) {
       if (error?.response?.status === 401) {
@@ -259,6 +277,25 @@ const DeliveryDashboard = () => {
 
       {/* Main Content */}
       <div className="px-3 sm:px-4 md:px-6 lg:px-8 py-4 sm:py-6">
+        {/* Summary Cards */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
+          <div className="bg-white rounded-xl shadow-sm p-3 border-l-4 border-orange-400">
+            <p className="text-xs text-gray-500 mb-1">Orders Pending</p>
+            <p className="text-2xl font-bold text-orange-500">{summary.pending_orders}</p>
+          </div>
+          <div className="bg-white rounded-xl shadow-sm p-3 border-l-4 border-green-500">
+            <p className="text-xs text-gray-500 mb-1">Orders Delivered</p>
+            <p className="text-2xl font-bold text-green-600">{summary.delivered_orders}</p>
+          </div>
+          <div className="bg-white rounded-xl shadow-sm p-3 border-l-4 border-blue-500">
+            <p className="text-xs text-gray-500 mb-1">Tip Collected</p>
+            <p className="text-2xl font-bold text-blue-600">₹{parseFloat(summary.tip_collected || 0).toFixed(0)}</p>
+          </div>
+          <div className="bg-white rounded-xl shadow-sm p-3 border-l-4 border-yellow-400">
+            <p className="text-xs text-gray-500 mb-1">Tip Pending</p>
+            <p className="text-2xl font-bold text-yellow-500">₹{parseFloat(summary.tip_pending || 0).toFixed(0)}</p>
+          </div>
+        </div>
         {/* Radio Buttons for View Mode */}
         <div className="bg-white rounded-lg shadow-sm p-4 mb-4">
           <div className="flex flex-wrap gap-4 mb-4">
@@ -355,17 +392,29 @@ const DeliveryDashboard = () => {
               </>
             ) : (
               <div className="flex-1">
-                <div className="relative">
-                  <input
-                    type="date"
-                    id="date-input"
-                    value={selectedDate}
-                    onChange={(e) => setSelectedDate(e.target.value)}
-                    className="w-full px-3 py-2 text-xs border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-yellow-400 focus:border-transparent"
-                  />
-                  <label htmlFor="date-input" className="absolute left-3 -top-2 bg-white px-1 text-xs text-gray-600">
-                    Delivery Date
-                  </label>
+                <div className="relative flex gap-2 items-center">
+                  <div className="relative flex-1">
+                    <input
+                      type="date"
+                      id="date-input"
+                      value={selectedDate}
+                      onChange={(e) => setSelectedDate(e.target.value)}
+                      className="w-full px-3 py-2 text-xs border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-yellow-400 focus:border-transparent"
+                    />
+                    <label htmlFor="date-input" className="absolute left-3 -top-2 bg-white px-1 text-xs text-gray-600">
+                      Delivery Date
+                    </label>
+                  </div>
+                  <button
+                    onClick={() => setSelectedDate(today)}
+                    className="text-xs px-2 py-1 rounded bg-yellow-400 text-gray-900 font-medium whitespace-nowrap"
+                  >Today</button>
+                  {selectedDate && (
+                    <button
+                      onClick={() => setSelectedDate("")}
+                      className="text-xs px-2 py-1 rounded bg-gray-100 text-gray-600 font-medium whitespace-nowrap"
+                    >All</button>
+                  )}
                 </div>
               </div>
             )}
@@ -653,32 +702,30 @@ const DeliveryDashboard = () => {
       <Dialog
         header="Edit Profile"
         visible={showProfileDialog}
-        style={{ width: "90vw", maxWidth: "500px" }}
+        style={{ width: "92vw", maxWidth: "420px" }}
         onHide={() => setShowProfileDialog(false)}
         breakpoints={{ '960px': '75vw', '640px': '95vw' }}
       >
-        <form onSubmit={formik.handleSubmit} className="space-y-4">
-          {/* Profile Image */}
-          <div className="flex justify-center mb-4">
-            <div className="relative">
+        <form onSubmit={formik.handleSubmit} className="space-y-4 pt-2">
+          {/* Avatar + upload */}
+          <div className="flex justify-center mb-2">
+            <label className="relative cursor-pointer group">
               {formik.values.image_url || formik.values.image ? (
                 <img
                   src={formik.values.image ? URL.createObjectURL(formik.values.image) : formik.values.image_url}
                   alt="Profile"
-                  className="w-24 h-24 rounded-full object-cover border-4 border-gray-200"
+                  className="w-20 h-20 rounded-full object-cover border-4 border-yellow-400"
                 />
               ) : (
-                <div className="w-24 h-24 rounded-full bg-blue-100 flex items-center justify-center border-4 border-gray-200">
-                  <i className="ri-user-line text-4xl text-blue-600"></i>
+                <div className="w-20 h-20 rounded-full bg-yellow-100 flex items-center justify-center border-4 border-yellow-400">
+                  <i className="ri-user-line text-3xl text-yellow-600"></i>
                 </div>
               )}
-              <FileUpload
-                name="image"
-                onChange={(file) => formik.setFieldValue('image', file)}
-                className="absolute bottom-0 right-0"
-                accept="image/*"
-              />
-            </div>
+              <div className="absolute bottom-0 right-0 w-7 h-7 bg-yellow-400 rounded-full flex items-center justify-center shadow group-hover:bg-yellow-500 transition">
+                <i className="ri-camera-line text-sm text-gray-900"></i>
+              </div>
+              <input type="file" accept="image/*" className="hidden" onChange={(e) => e.target.files?.[0] && formik.setFieldValue('image', e.target.files[0])} />
+            </label>
           </div>
 
           {/* Name */}
@@ -700,9 +747,7 @@ const DeliveryDashboard = () => {
 
           {/* Phone Number */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Phone Number
-            </label>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Phone Number</label>
             <InputTextComponent
               name="phoneNumber"
               value={formik.values.phoneNumber}
@@ -712,31 +757,33 @@ const DeliveryDashboard = () => {
             />
           </div>
 
-          {/* Email (Read-only) */}
+          {/* Email — editable when blank, read-only when set */}
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">
-              Email
+              Email {!formik.values.email && <span className="text-gray-400 text-xs">(optional)</span>}
             </label>
             <InputTextComponent
               name="email"
               value={formik.values.email}
-              disabled
-              className="w-full bg-gray-100"
+              onChange={formik.handleChange}
+              placeholder="Add email address"
+              disabled={!!formik.values.email}
+              className={`w-full ${formik.values.email ? 'bg-gray-50' : ''}`}
             />
           </div>
 
           {/* Actions */}
-          <div className="flex justify-end gap-2 pt-4">
+          <div className="flex justify-end gap-3 pt-2 border-t border-gray-100">
             <Button
               type="button"
               label="Cancel"
-              className="p-button-text"
+              className="p-button-outlined p-button-secondary"
               onClick={() => setShowProfileDialog(false)}
             />
             <Button
               type="submit"
               label="Save Changes"
-              className="p-button-success"
+              className="p-button-warning"
               loading={loading}
             />
           </div>

@@ -2,6 +2,7 @@
 import { useState, useEffect } from 'react';
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
+import { useDispatch } from 'react-redux';
 import * as yup from "yup";
 import { useFormik } from "formik";
 
@@ -14,6 +15,7 @@ import InputTextComponent from "@common/InputTextComponent";
 import { allApiWithHeaderToken } from "@api/api";
 import FileUpload from "@common/FileUpload";
 import { ROUTES_CONSTANTS } from "@constants/routesurl";
+import { setUser } from '../../redux/slices/authSlice';
 
 const structure = {
   name: "",
@@ -28,12 +30,13 @@ const UserProfilePage = () => {
   const [loader, setLoader] = useState(false);
   const { t } = useTranslation("msg");
   const navigate = useNavigate();
+  const dispatch = useDispatch();
   const [data, setData] = useState(structure);
   const userDetails = JSON.parse(localStorage.getItem("userDetails"));
 
   const validationSchema = yup.object().shape({
     name: yup.string().required(t("name_is_required")),
-    email: yup.string().required(t("email_is_required")),
+    email: yup.string().optional(),
   });
 
   const onHandleSubmit = async (value) => {
@@ -51,11 +54,12 @@ const UserProfilePage = () => {
         if (response.status === 200) {
           const updatedUserDetails = {
             ...userDetails,
-            name: value?.name,
+            name: response.data?.name || value?.name,
             phone_number: value?.phoneNumber,
             ...(response.data?.image_url ? { image_url: response.data.image_url } : {})
           };
           localStorage.setItem("userDetails", JSON.stringify(updatedUserDetails));
+          dispatch(setUser(updatedUserDetails));
 
           setLoader(false);
 
@@ -147,7 +151,6 @@ const UserProfilePage = () => {
               value={values?.email}
               onChange={handleChange}
               type="text"
-              disabled={true}
               placeholder={t("email")}
               name="email"
               error={errors?.email}

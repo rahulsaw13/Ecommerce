@@ -19,7 +19,7 @@ const useWishlistStore = create((set, get) => ({
         if (idx !== -1) {
             items.splice(idx, 1);
         } else {
-            items.push(product);
+            items.unshift(product);
         }
 
         localStorage.setItem('wishlist', JSON.stringify(items));

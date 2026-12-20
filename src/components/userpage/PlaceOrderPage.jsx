@@ -14,6 +14,7 @@ import { getLocationFromCookie, saveLocationToCookie } from '@services/locationS
 import { allApi } from '@api/api';
 import { loadRazorpayScript, openRazorpayModal } from '@utils/razorpay';
 import { API_CONSTANTS } from '@constants/apiurl';
+import { QRCodeSVG } from 'qrcode.react';
 
 const PlaceOrderPage = () => {
   const dispatch = useDispatch();
@@ -68,11 +69,14 @@ const PlaceOrderPage = () => {
   const [availableCoupons, setAvailableCoupons] = useState([]);
   const [applyingCoupon, setApplyingCoupon] = useState(false);
   const [expandedCouponCategories, setExpandedCouponCategories] = useState({});
+  const [showUpiModal, setShowUpiModal] = useState(false);
+  const [pendingCheckoutData, setPendingCheckoutData] = useState(null);
 
   // Delivery availability — backend is the authoritative check; frontend only tracks location name
   const [deliveryCheck, setDeliveryCheck] = useState({ checked: true, available: true, locationName: '' });
   const [showLocationPicker, setShowLocationPicker] = useState(false);
   const changeLocationBtnRef = useRef(null);
+  const [showAddressPicker, setShowAddressPicker] = useState(false);
 
   // Branch stock check for selected address
   const [stockCheck, setStockCheck] = useState({ loading: false, unavailable: [] });
@@ -119,8 +123,14 @@ const PlaceOrderPage = () => {
       const subtotal_selling_price = cartItems.reduce((sum, item) => sum + ((item.selling_price || item.price || 0) * (item.quantity || 1)), 0);
       const product_discount = subtotal_mrp - subtotal_selling_price;
 
-      // Fetch delivery charge + handling fee from ERP config
-      allApi.get(`/orders/charges?total=${subtotal_selling_price}`)
+      // Pass address coords so backend can apply distance-based delivery charge
+      const lat = address?.latitude;
+      const lng = address?.longitude;
+      const chargesUrl = lat && lng
+        ? `/orders/charges?total=${subtotal_selling_price}&lat=${lat}&lng=${lng}`
+        : `/orders/charges?total=${subtotal_selling_price}`;
+
+      allApi.get(chargesUrl)
         .then(res => {
           const dc = Number(res.data?.delivery_charge || 0);
           const hf = Number(res.data?.handling_fee || 0);
@@ -156,7 +166,7 @@ const PlaceOrderPage = () => {
 
       setCartItemsLocal(cartItems);
     }
-  }, [cartItems]);
+  }, [cartItems, address]);
 
   // ✅ FIXED: Data fetch only once on mount
   useEffect(() => {
@@ -449,23 +459,47 @@ const PlaceOrderPage = () => {
   };
 
   const handleCheckout = async () => {
-    if (!selectedDate || !selectedTimeSlot) {
-      alert('Please select delivery date and time slot');
-      return;
-    }
-
     setPlacingOrder(true);
-    
+
     try {
+      // Refresh stock from server to catch ERP changes before placing order
+      await dispatch(fetchAllActiveProducts());
+
       const userDetails = JSON.parse(localStorage.getItem('userDetails'));
-      
+
       if (!userDetails?.id) {
         alert('User not found. Please login again.');
         navigate('/sign-in');
         return;
       }
-      
-      // Use address coordinates if available (Blinkit-style); fall back to location cookie
+
+      // Online payment: show UPI QR code modal first
+      if (paymentMethod === 'online_payment') {
+        const amountToPay = Math.max(0, cartTotals.grand_total - couponDiscount - (useWallet ? walletAmountUsed : 0));
+        let locationCoords = {};
+        if (address?.latitude && address?.longitude) {
+          locationCoords = { latitude: address.latitude, longitude: address.longitude };
+        } else {
+          try {
+            const loc = getLocationFromCookie();
+            if (loc?.latitude && loc?.longitude) locationCoords = { latitude: loc.latitude, longitude: loc.longitude };
+          } catch (_) {}
+        }
+        setPendingCheckoutData({
+          userId: userDetails.id,
+          amountToPay,
+          addressId,
+          couponCode: appliedCoupon?.code || null,
+          couponDiscount: couponDiscount || 0,
+          walletAmountUsed: walletAmountUsed > 0 ? walletAmountUsed : undefined,
+          locationCoords,
+        });
+        setPlacingOrder(false);
+        setShowUpiModal(true);
+        return;
+      }
+
+      // COD / other payment methods
       let locationCoords = {};
       if (address?.latitude && address?.longitude) {
         locationCoords = { latitude: address.latitude, longitude: address.longitude };
@@ -478,7 +512,7 @@ const PlaceOrderPage = () => {
         } catch (_) {}
       }
 
-      const effectiveTotal = Math.max(0, cartTotals.grand_total - couponDiscount);
+      const effectiveTotal = Math.max(0, cartTotals.grand_total - couponDiscount - (useWallet ? walletAmountUsed : 0));
       await dispatch(placeOrderFromCart({
         userId: userDetails.id,
         totalPrice: effectiveTotal.toFixed(2),
@@ -490,7 +524,7 @@ const PlaceOrderPage = () => {
         walletAmountUsed: walletAmountUsed > 0 ? walletAmountUsed : undefined,
         ...locationCoords
       })).unwrap();
-      
+
     } catch (error) {
       console.error('Error placing order:', error);
       const msg = typeof error === 'string' ? error : (error?.message || 'Failed to place order. Please try again.');
@@ -499,18 +533,43 @@ const PlaceOrderPage = () => {
     }
   };
 
-  // Handle order success — for COD, show success immediately; for online payment, open Razorpay
-  useEffect(() => {
-    if (orderSuccess && orderId) {
-      if (paymentMethod === 'online_payment' && ecomOrderId) {
-        handleOnlinePayment(ecomOrderId);
-      } else {
-        dispatch(clearCart());
-        setShowSuccessModal(true);
-        dispatch(clearOrderStatus());
-      }
+  const handleUpiConfirmed = async () => {
+    if (!pendingCheckoutData) return;
+    setShowUpiModal(false);
+    setPlacingOrder(true);
+    const { userId, amountToPay, addressId: aid, couponCode, couponDiscount: cd, walletAmountUsed: wau, locationCoords } = pendingCheckoutData;
+    try {
+      await dispatch(placeOrderFromCart({
+        userId,
+        totalPrice: amountToPay.toFixed(2),
+        addressId: aid,
+        paymentMethod: 'online_payment',
+        orderType: 'home_delivery',
+        couponCode,
+        couponDiscount: cd,
+        walletAmountUsed: wau,
+        ...locationCoords,
+      })).unwrap();
+      dispatch(clearCart());
+      setShowSuccessModal(true);
+      dispatch(clearOrderStatus());
+    } catch (error) {
+      const msg = typeof error === 'string' ? error : (error?.message || 'Failed to place order. Please try again.');
+      alert(msg);
+    } finally {
+      setPlacingOrder(false);
+      setPendingCheckoutData(null);
     }
-  }, [orderSuccess, orderId, ecomOrderId, paymentMethod]);
+  };
+
+  // Handle order success — COD only (online payment is handled inline in handleCheckout)
+  useEffect(() => {
+    if (orderSuccess && orderId && paymentMethod !== 'online_payment') {
+      dispatch(clearCart());
+      setShowSuccessModal(true);
+      dispatch(clearOrderStatus());
+    }
+  }, [orderSuccess, orderId, paymentMethod]);
 
   // Handle order error
   useEffect(() => {
@@ -647,8 +706,8 @@ const PlaceOrderPage = () => {
           <div className="bg-blue-50 rounded-lg p-4">
             <div className="flex items-start justify-between mb-2">
               <h3 className="font-semibold text-gray-900 text-sm">Delivery Location</h3>
-              <button 
-                onClick={() => navigate(`/add-address?from=place-order&address_id=${addressId}`)}
+              <button
+                onClick={() => setShowAddressPicker(true)}
                 className="text-xs text-blue-600 hover:text-blue-700 font-medium"
               >
                 Change
@@ -662,45 +721,6 @@ const PlaceOrderPage = () => {
             )}
           </div>
 
-          {/* Expected date & Time */}
-          <div className="bg-blue-50 rounded-lg p-4">
-            <h3 className="font-semibold text-gray-900 mb-3 text-sm">Expected date & Time</h3>
-            
-            <div className="mb-3">
-              <div className="relative">
-                <i className="ri-calendar-line absolute left-3 top-1/2 -translate-y-1/2 text-gray-500"></i>
-                <input
-                  type="date"
-                  value={selectedDate}
-                  onChange={(e) => setSelectedDate(e.target.value)}
-                  min={minDate}
-                  className="w-full pl-10 pr-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#FFC107] text-sm"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-3 gap-2">
-              {timeSlots.map((slot) => {
-                const isPassed = isTimeSlotPassed(slot);
-                return (
-                  <button
-                    key={slot}
-                    onClick={() => !isPassed && setSelectedTimeSlot(slot)}
-                    disabled={isPassed}
-                    className={`py-2.5 px-3 rounded-lg text-sm font-medium transition-colors ${
-                      selectedTimeSlot === slot
-                        ? 'bg-white text-gray-900 border-2 border-[#FFC107] shadow-sm'
-                        : isPassed
-                        ? 'bg-gray-100 text-gray-400 border border-gray-200 cursor-not-allowed'
-                        : 'bg-white text-gray-600 border border-gray-300 hover:border-gray-400'
-                    }`}
-                  >
-                    {slot}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
 
           {/* Order Items */}
           <div className="bg-white rounded-lg">
@@ -1152,7 +1172,98 @@ const PlaceOrderPage = () => {
         </div>
       )}
 
+      {/* UPI QR Payment Modal */}
+      {showUpiModal && pendingCheckoutData && (() => {
+        const upiId = process.env.REACT_APP_UPI_ID || '';
+        const merchantName = process.env.REACT_APP_UPI_MERCHANT_NAME || 'Merchant';
+        const amount = pendingCheckoutData.amountToPay.toFixed(2);
+        const upiUrl = `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(merchantName)}&am=${amount}&cu=INR`;
+        return (
+          <div className="fixed inset-0 bg-black bg-opacity-60 z-50 flex items-center justify-center p-4">
+            <div className="bg-white rounded-3xl shadow-2xl w-full max-w-sm p-6 text-center">
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="text-lg font-bold text-gray-900">Pay via UPI</h3>
+                <button onClick={() => { setShowUpiModal(false); setPendingCheckoutData(null); }} className="text-gray-400 hover:text-gray-600 text-2xl leading-none">&times;</button>
+              </div>
+              <p className="text-sm text-gray-500 mb-1">Scan this QR code with any UPI app</p>
+              <p className="text-2xl font-bold text-gray-900 mb-4">₹{amount}</p>
+              <div className="flex justify-center mb-4 p-3 bg-gray-50 rounded-2xl">
+                <QRCodeSVG value={upiUrl} size={200} level="M" />
+              </div>
+              <div className="bg-yellow-50 border border-yellow-200 rounded-xl p-3 mb-4 text-left">
+                <p className="text-xs text-gray-600 font-medium">UPI ID</p>
+                <p className="text-sm font-bold text-gray-900 break-all">{upiId}</p>
+              </div>
+              <p className="text-xs text-gray-500 mb-4">After paying, tap <strong>I've Paid</strong> to place your order.</p>
+              <button
+                onClick={handleUpiConfirmed}
+                className="w-full bg-[#FFC107] hover:bg-[#FFB300] text-gray-900 font-bold py-3 rounded-full text-base transition-colors"
+              >
+                I've Paid — Place Order
+              </button>
+              <button
+                onClick={() => { setShowUpiModal(false); setPendingCheckoutData(null); }}
+                className="w-full mt-2 text-sm text-gray-500 py-2"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        );
+      })()}
+
       </>
+      )}
+
+      {/* Address picker modal */}
+      {showAddressPicker && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-end sm:items-center justify-center p-4" onClick={() => setShowAddressPicker(false)}>
+          <div className="bg-white rounded-t-2xl sm:rounded-2xl w-full max-w-lg max-h-[80vh] flex flex-col" onClick={e => e.stopPropagation()}>
+            <div className="flex items-center justify-between p-4 border-b">
+              <h3 className="font-semibold text-gray-900 text-base">Select Delivery Address</h3>
+              <button onClick={() => setShowAddressPicker(false)} className="text-gray-500 hover:text-gray-700 text-xl leading-none">&times;</button>
+            </div>
+            <div className="overflow-y-auto flex-1 p-4 space-y-3">
+              {addresses.length === 0 && (
+                <p className="text-sm text-gray-500 text-center py-4">No saved addresses found.</p>
+              )}
+              {addresses.map(addr => {
+                const parts = [addr.address_type?.toUpperCase(), addr.flat_no, addr.address, addr.city, addr.state, addr.zip_code].filter(Boolean);
+                const isSelected = addr.id === parseInt(addressId);
+                return (
+                  <div
+                    key={addr.id}
+                    className={`relative rounded-xl border-2 transition-colors ${isSelected ? 'border-[#FFC107] bg-yellow-50' : 'border-gray-200'}`}
+                  >
+                    <button
+                      onClick={() => { setShowAddressPicker(false); navigate(`/place-order?address_id=${addr.id}`); }}
+                      className="w-full text-left p-3 pr-10"
+                    >
+                      <p className="text-xs font-semibold text-gray-900 mb-1">{addr.address_type?.toUpperCase() || 'ADDRESS'}</p>
+                      <p className="text-xs text-gray-600 leading-relaxed">{parts.slice(1).join(', ')}</p>
+                      {addr.name && <p className="text-xs text-gray-500 mt-1">{addr.name}{addr.phone_number ? ` · ${addr.phone_number}` : ''}</p>}
+                    </button>
+                    <button
+                      onClick={(e) => { e.stopPropagation(); setShowAddressPicker(false); navigate(`/add-address?address_id=${addr.id}&from=place-order`); }}
+                      className="absolute top-2 right-2 p-1.5 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
+                      title="Edit address"
+                    >
+                      <i className="ri-edit-line text-sm"></i>
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+            <div className="p-4 border-t">
+              <button
+                onClick={() => { setShowAddressPicker(false); navigate(`/add-address?from=place-order`); }}
+                className="w-full py-3 border-2 border-dashed border-[#FFC107] rounded-xl text-sm font-medium text-[#9a7a00] hover:bg-yellow-50 transition-colors flex items-center justify-center gap-2"
+              >
+                <i className="ri-add-line text-base"></i> Add New Address
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       <div className="mt-16">

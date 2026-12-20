@@ -100,7 +100,7 @@ const AllCategoriesPage = () => {
               {displayCategories.map((category, idx) => (
                 <div
                   key={category.id || category.name}
-                  onClick={() => navigate(`/category?id=${category.id}`)}
+                  onClick={() => navigate(`/category?id=${encodeURIComponent(category.name)}`)}
                   className="flex flex-col items-center gap-2 cursor-pointer hover:opacity-80 transition-opacity"
                 >
                   <div

@@ -7,11 +7,12 @@ import { useFormik } from "formik";
 
 // Components
 import InputTextComponent from "@common/InputTextComponent";
-import { allApi } from "@api/api";
+import { allApi, allApiWithHeaderToken } from "@api/api";
 import { API_CONSTANTS } from "@constants/apiurl";
 import { refactorPrefilledDate } from '@helper';
 import DefaultImage from "@assets/no-image.jpeg";
 import UserLoader from '@userpage-pages/UserLoader';
+
 
 const initialValues = {
   name: "",
@@ -27,29 +28,61 @@ const CustomerReview = ({ id, getProductReview, reviews, overallRating }) => {
   const [review, setReview] = useState(initialValues);
   const [loader, setLoader] = useState(false);
   const [userDetails, setUserDetails] = useState({});
+  const [canReview, setCanReview] = useState(null); // null=checking, true=allowed, false=not allowed
 
   const validationSchema = yup.object().shape({
-    name: yup.string().required(t("name_is_required")),
-    email: yup.string().required(t("email_is_required")),
+    name: userDetails?.id ? yup.string() : yup.string().required(t("name_is_required")),
+    email: userDetails?.id ? yup.string() : yup.string().required(t("email_is_required")),
     rating: yup.string().required(t("rating_is_required"))
   });
 
   useEffect(() => {
-    setUserDetails(JSON.parse(localStorage.getItem("userDetails")));
-  }, []);
+    const ud = JSON.parse(localStorage.getItem("userDetails"));
+    setUserDetails(ud);
+    if (ud) {
+      setReview(prev => ({ ...prev, name: ud.name || ud.username || '', email: ud.email || '' }));
+      checkPurchaseEligibility(ud.id);
+    } else {
+      setCanReview(false);
+    }
+  }, [id]);
+
+  const checkPurchaseEligibility = async (userId) => {
+    try {
+      const response = await allApiWithHeaderToken('orders/get_by_user', { user_id: userId }, 'post');
+      if (response?.status === 200) {
+        const orders = response?.data?.data || [];
+        const eligible = orders.some(order =>
+          order.order_status === 'Delivered' &&
+          (order.order_items || []).some(item => String(item.product_id) === String(id))
+        );
+        setCanReview(eligible);
+        return;
+      }
+    } catch {}
+    setCanReview(false);
+  };
+
+  const handleWriteReviewClick = () => {
+    if (addReview) { setAddReview(false); return; }
+    if (!canReview) return;
+    setAddReview(true);
+  };
 
   const onHandleSubmit = (value) => {
     let data = {
-      name: value?.name,
+      name: value?.name || userDetails?.name || userDetails?.username || '',
       review_text: value?.reviewHeading,
-      email: value?.email,
+      email: value?.email || userDetails?.email || '',
       rating: value?.rating,
       image: value?.image,
       product_id: id,
       user_id: userDetails?.id,
       is_verified: false
     }
-    allApi(API_CONSTANTS.PRODUCT_REVIEW_URL, data, "post", 'multipart/form-data')
+    const formData = new FormData();
+    Object.keys(data).forEach((key) => { if (data[key] != null) formData.append(key, data[key]); });
+    allApi.post("user_dashboard/add_user_review", formData, { headers: { 'Content-Type': undefined } })
       .then((response) => {
         if (response?.status === 201) {
           getProductReview();
@@ -110,9 +143,13 @@ const CustomerReview = ({ id, getProductReview, reviews, overallRating }) => {
                   </div>
                 ))}
               </div>
-              <button className="mt-2 sm:mt-0 px-3 py-1.5 border rounded text-xs h-[32px]" onClick={() => { setAddReview(!addReview) }}>
-                {addReview ? t("cancel_review") : t("write_a_review")}
-              </button>
+              {canReview === true ? (
+                <button className="mt-2 sm:mt-0 px-3 py-1.5 border rounded text-xs h-[32px]" onClick={handleWriteReviewClick}>
+                  {addReview ? t("cancel_review") : t("write_a_review")}
+                </button>
+              ) : !userDetails?.id ? (
+                <p className="mt-2 sm:mt-0 text-xs text-gray-400 italic">Login to write a review</p>
+              ) : null}
             </div>
             {
               addReview ?
@@ -126,30 +163,34 @@ const CustomerReview = ({ id, getProductReview, reviews, overallRating }) => {
                       ""
                     )}
                   </div>
-                  <div className="mb-2 mt-3">
-                    <InputTextComponent
-                      value={values?.name}
-                      onChange={handleChange}
-                      type="text"
-                      placeholder={t("name")}
-                      name="name"
-                      error={errors?.name}
-                      touched={touched?.name}
-                      className="w-full text-xs mt-1 p-2 border rounded-lg resize-none focus:outline-none focus:ring-2 focus:ring-gray-300"
-                    />
-                  </div>
-                  <div className="mb-2 mt-3">
-                    <InputTextComponent
-                      value={values?.email}
-                      onChange={handleChange}
-                      type="text"
-                      placeholder={t("email")}
-                      name="email"
-                      error={errors?.email}
-                      touched={touched?.email}
-                      className="w-full text-xs mt-1 p-2 border rounded-lg resize-none focus:outline-none focus:ring-2 focus:ring-gray-300"
-                    />
-                  </div>
+                  {!userDetails?.id && (
+                    <>
+                      <div className="mb-2 mt-3">
+                        <InputTextComponent
+                          value={values?.name}
+                          onChange={handleChange}
+                          type="text"
+                          placeholder={t("name")}
+                          name="name"
+                          error={errors?.name}
+                          touched={touched?.name}
+                          className="w-full text-xs mt-1 p-2 border rounded-lg resize-none focus:outline-none focus:ring-2 focus:ring-gray-300"
+                        />
+                      </div>
+                      <div className="mb-2 mt-3">
+                        <InputTextComponent
+                          value={values?.email}
+                          onChange={handleChange}
+                          type="text"
+                          placeholder={t("email")}
+                          name="email"
+                          error={errors?.email}
+                          touched={touched?.email}
+                          className="w-full text-xs mt-1 p-2 border rounded-lg resize-none focus:outline-none focus:ring-2 focus:ring-gray-300"
+                        />
+                      </div>
+                    </>
+                  )}
                   <div className="mb-3 mt-3 relative">
                     <p className="font-semibold mb-1.5 text-xs">{t("add_photo_or_video")}</p>
                     <div className="border border-dashed border-gray-300 rounded-lg p-4 flex flex-col items-center justify-center hover:bg-gray-100 relative">
@@ -192,7 +233,8 @@ const CustomerReview = ({ id, getProductReview, reviews, overallRating }) => {
                 : null
             }
             <div className="mt-4 border-t pt-3">
-              {reviews?.map((review) => (
+              {reviews?.length === 0 && <p className="text-gray-400 text-sm text-center py-4">No reviews yet. Be the first to review!</p>}
+              {(reviews || []).map((review) => (
                 <div key={review?.id} className="flex gap-3 mt-3">
                   <div className="w-10 h-10 bg-gray-300 rounded-full flex items-center justify-center text-base font-bold flex-shrink-0">
                     {review.name.charAt(0)}

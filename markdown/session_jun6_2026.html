@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Session Notes – 6 Jun 2026</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f4f6f9; color: #222; }
+
+    header { background: #1a1a2e; color: #fff; padding: 28px 40px; }
+    header h1 { font-size: 1.6rem; font-weight: 700; }
+    header p { margin-top: 6px; color: #aab; font-size: 0.9rem; }
+
+    main { max-width: 1100px; margin: 32px auto; padding: 0 20px 60px; }
+
+    /* ── summary cards ── */
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-bottom: 36px; }
+    .card { background: #fff; border-radius: 10px; padding: 20px 24px; box-shadow: 0 1px 4px rgba(0,0,0,.08); }
+    .card .num { font-size: 2rem; font-weight: 700; color: #3a6df0; }
+    .card .label { font-size: 0.82rem; color: #666; margin-top: 4px; }
+
+    /* ── section ── */
+    section { background: #fff; border-radius: 10px; box-shadow: 0 1px 4px rgba(0,0,0,.08); margin-bottom: 28px; overflow: hidden; }
+    section h2 { background: #3a6df0; color: #fff; padding: 14px 22px; font-size: 1rem; font-weight: 600; display: flex; align-items: center; gap: 10px; }
+    section h2 .icon { font-size: 1.1rem; }
+    .section-body { padding: 22px; }
+
+    /* ── task table ── */
+    table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
+    th { background: #f0f3ff; text-align: left; padding: 10px 14px; color: #3a6df0; font-weight: 600; border-bottom: 2px solid #e0e5f5; }
+    td { padding: 10px 14px; border-bottom: 1px solid #f0f0f0; vertical-align: top; }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: #fafbff; }
+
+    /* ── status badges ── */
+    .badge { display: inline-block; padding: 3px 10px; border-radius: 20px; font-size: 0.76rem; font-weight: 600; }
+    .done    { background: #e6f9ef; color: #1a7a45; }
+    .bug     { background: #fff0e6; color: #c25a00; }
+    .partial { background: #fffbe6; color: #8a6800; }
+    .server  { background: #e8eeff; color: #2a4db5; }
+
+    /* ── file list ── */
+    .file-list { list-style: none; }
+    .file-list li { padding: 8px 0; border-bottom: 1px solid #f0f0f0; display: flex; align-items: flex-start; gap: 10px; font-size: 0.86rem; }
+    .file-list li:last-child { border-bottom: none; }
+    .file-tag { min-width: 70px; font-size: 0.72rem; font-weight: 700; padding: 2px 8px; border-radius: 4px; text-align: center; }
+    .tag-java   { background: #fff0e6; color: #c25a00; }
+    .tag-jsx    { background: #e6f0ff; color: #1a4eb5; }
+    .tag-nginx  { background: #e6ffe6; color: #1a7a30; }
+    .tag-sh     { background: #f5e6ff; color: #6a1ab5; }
+    .tag-sql    { background: #ffe6e6; color: #b51a1a; }
+    .tag-env    { background: #fff5e6; color: #8a5a00; }
+    code { background: #f3f4f8; border-radius: 4px; padding: 2px 6px; font-family: monospace; font-size: 0.83rem; color: #c7254e; }
+
+    /* ── diff block ── */
+    .diff { background: #1e1e2e; color: #cdd6f4; border-radius: 8px; padding: 16px 20px; font-family: monospace; font-size: 0.82rem; line-height: 1.6; overflow-x: auto; margin-top: 10px; }
+    .diff .add { color: #a6e3a1; }
+    .diff .del { color: #f38ba8; }
+    .diff .cmt { color: #6c7086; }
+
+    /* ── bug box ── */
+    .bug-box { background: #fff7ed; border: 1.5px solid #fdba74; border-radius: 8px; padding: 16px 20px; margin-top: 10px; }
+    .bug-box h4 { color: #c2410c; font-size: 0.9rem; margin-bottom: 8px; }
+    .bug-box p  { font-size: 0.86rem; color: #444; line-height: 1.6; }
+    .bug-box .fix { background: #1e1e2e; color: #cdd6f4; border-radius: 6px; padding: 12px 16px; font-family: monospace; font-size: 0.82rem; margin-top: 10px; }
+    .bug-box .fix .del { color: #f38ba8; }
+    .bug-box .fix .add { color: #a6e3a1; }
+
+    /* ── db table ── */
+    .db-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+    .db-table th { background: #f0f3ff; padding: 8px 12px; text-align: left; font-weight: 600; color: #3a6df0; }
+    .db-table td { padding: 8px 12px; border-bottom: 1px solid #f0f0f0; font-family: monospace; }
+    .db-table tr:last-child td { border-bottom: none; }
+
+    /* ── credential box ── */
+    .cred-box { background: #f0f7ff; border: 1.5px solid #bcd4f7; border-radius: 8px; padding: 14px 18px; }
+    .cred-box table { font-size: 0.85rem; }
+    .cred-box td { padding: 5px 12px 5px 0; border: none; font-family: monospace; }
+    .cred-box td:first-child { font-weight: 600; color: #3a6df0; min-width: 160px; font-family: inherit; }
+
+    /* ── info alert ── */
+    .alert { border-radius: 8px; padding: 14px 18px; font-size: 0.86rem; line-height: 1.6; margin-top: 12px; }
+    .alert-info  { background: #e8f4ff; border-left: 4px solid #3a6df0; }
+    .alert-warn  { background: #fff8e1; border-left: 4px solid #f59e0b; }
+    .alert-success { background: #e6f9ef; border-left: 4px solid #16a34a; }
+
+    footer { text-align: center; color: #888; font-size: 0.8rem; padding: 20px; }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>SriramMart + DukanSarthi — Session Notes</h1>
+  <p>Date: 6 June 2026 &nbsp;|&nbsp; Server: 72.61.242.55 &nbsp;|&nbsp; Engineer: Rahul Saw</p>
+</header>
+
+<main>
+
+  <!-- summary cards -->
+  <div class="cards">
+    <div class="card"><div class="num">5</div><div class="label">Tasks completed</div></div>
+    <div class="card"><div class="num">4</div><div class="label">Branches created</div></div>
+    <div class="card"><div class="num">7</div><div class="label">Files changed</div></div>
+    <div class="card"><div class="num">2</div><div class="label">Bugs found</div></div>
+  </div>
+
+  <!-- ══════════════════════════════════════════════════════════ -->
+  <section>
+    <h2><span class="icon">✅</span> Tasks Completed</h2>
+    <div class="section-body">
+      <table>
+        <thead>
+          <tr><th>Task</th><th>Status</th><th>Details</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>HTTPS for <code>erp-dev.dukaansarthi.com</code></td>
+            <td><span class="badge done">Done</span></td>
+            <td>Certbot Let's Encrypt cert (valid to 2026-09-04). HTTP→HTTPS redirect via Nginx. Auto-renews.</td>
+          </tr>
+          <tr>
+            <td>Fix ERP page reload loop (403 on all POSTs)</td>
+            <td><span class="badge done">Done</span></td>
+            <td>Root cause: post-login redirect was <code>http://</code> instead of <code>https://</code> — Spring didn't know it was behind HTTPS. Fixed by adding <code>X-Forwarded-Proto: https</code> in Nginx and <code>server.forward-headers-strategy=FRAMEWORK</code> in Tomcat. The DataTable error handler <code>if (xhr.status===403) location.reload()</code> was triggering the infinite loop.</td>
+          </tr>
+          <tr>
+            <td>Gzip font compression for ERP</td>
+            <td><span class="badge done">Done</span></td>
+            <td>Added <code>font/ttf</code>, <code>font/woff</code>, <code>application/x-font-ttf</code>, <code>application/font-woff</code> to Nginx <code>gzip_types</code>. TTF font: 168 KB → 82 KB (51% reduction).</td>
+          </tr>
+          <tr>
+            <td>Create 4 test branches in Hyderabad</td>
+            <td><span class="badge done">Done</span></td>
+            <td>Inserted rows into <code>user_front</code> and <code>user_role_new</code>. Set passwords to <code>Branch@123</code>. All within 10km of Begampet.</td>
+          </tr>
+          <tr>
+            <td>Mobile location popup fix (SriramMart)</td>
+            <td><span class="badge done">Done</span></td>
+            <td>Fixed bottom sheet going down when keyboard opens. Added body scroll lock, <code>visualViewport</code> keyboard repositioning, swipe detection, z-index fix (z-80/z-81), smaller fonts.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ══════════════════════════════════════════════════════════ -->
+  <section>
+    <h2><span class="icon">📁</span> Files Changed</h2>
+    <div class="section-body">
+      <ul class="file-list">
+
+        <li>
+          <span class="file-tag tag-nginx">Nginx</span>
+          <div>
+            <strong>/etc/nginx/sites-enabled/erp-dev</strong> (server: 72.61.242.55)<br>
+            <span style="color:#555">Added <code>proxy_set_header X-Forwarded-Proto https;</code> to both static-assets and main location blocks.
+            Changed <code>Cache-Control: public, immutable</code> → <code>public, max-age=604800</code> to prevent browsers caching 403 responses.</span>
+          </div>
+        </li>
+
+        <li>
+          <span class="file-tag tag-nginx">Nginx</span>
+          <div>
+            <strong>/etc/nginx/nginx.conf</strong> (server: 72.61.242.55)<br>
+            <span style="color:#555">Added font MIME types to <code>gzip_types</code>: <code>font/ttf font/woff application/x-font-ttf application/font-woff</code></span>
+          </div>
+        </li>
+
+        <li>
+          <span class="file-tag tag-sh">Shell</span>
+          <div>
+            <strong>/opt/tomcat/bin/setenv.sh</strong> (server: 72.61.242.55)<br>
+            <span style="color:#555">Added <code>-Dserver.forward-headers-strategy=FRAMEWORK</code> to <code>JAVA_OPTS</code>. This makes Spring Boot read <code>X-Forwarded-Proto</code> header and generate correct <code>https://</code> redirects.</span>
+          </div>
+        </li>
+
+        <li>
+          <span class="file-tag tag-jsx">JSX</span>
+          <div>
+            <strong>src/components/common/LocationPickerPopup.jsx</strong><br>
+            <span style="color:#555">Mobile bottom sheet: body scroll lock, <code>visualViewport</code> keyboard lift, swipe-to-close detection, z-index raised to z-[80]/81, font sizes reduced (text-xs, fontSize 12px).</span>
+          </div>
+        </li>
+
+        <li>
+          <span class="file-tag tag-env">Env</span>
+          <div>
+            <strong>.env.production</strong><br>
+            <span style="color:#555">Changed <code>REACT_APP_BASE_URL</code> from <code>http://</code> to <code>https://srirammart-dev.dukaansarthi.com</code> after HTTPS was added.</span>
+          </div>
+        </li>
+
+        <li>
+          <span class="file-tag tag-sql">DB</span>
+          <div>
+            <strong>user_front table</strong> (DB: dukaansarthi_app_clone)<br>
+            <span style="color:#555">Inserted 4 branch rows (IDs 6905–6908). Set <code>status='active'</code>, <code>default_year_interval=24</code>, <code>validity_days=3333</code>, <code>industry_id=130</code>, <code>domain_name='localhost,erp-dev.dukaansarthi.com,'</code>, BCrypt password for <code>Branch@123</code>.</span>
+          </div>
+        </li>
+
+        <li>
+          <span class="file-tag tag-sql">DB</span>
+          <div>
+            <strong>user_role_new table</strong> (DB: dukaansarthi_app_clone)<br>
+            <span style="color:#555">Inserted rows assigning <code>user_role_id=3</code> (branch role) to each of the 4 new branches.</span>
+          </div>
+        </li>
+
+      </ul>
+    </div>
+  </section>
+
+  <!-- ══════════════════════════════════════════════════════════ -->
+  <section>
+    <h2><span class="icon">🏢</span> Test Branches Created</h2>
+    <div class="section-body">
+      <div class="cred-box" style="margin-bottom:16px">
+        <table>
+          <tr><td>ERP URL</td><td><code>https://erp-dev.dukaansarthi.com</code></td></tr>
+          <tr><td>Password (all branches)</td><td><code>Branch@123</code></td></tr>
+        </table>
+      </div>
+      <table class="db-table">
+        <thead>
+          <tr><th>user_front_id</th><th>Username</th><th>Branch Name</th><th>Latitude</th><th>Longitude</th><th>~Distance from Begampet</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>6903</td><td>support@dukaandari.com</td><td>SriramMart Begampet (main company)</td><td>17.4448</td><td>78.4622</td><td>0 km</td></tr>
+          <tr><td>6905</td><td>branch.begampet</td><td>SriramMart Ameerpet</td><td>17.4378</td><td>78.4483</td><td>~2.3 km</td></tr>
+          <tr><td>6906</td><td>branch.jubileehills</td><td>SriramMart Jubilee Hills</td><td>17.4323</td><td>78.4011</td><td>~6 km</td></tr>
+          <tr><td>6907</td><td>branch.kukatpally</td><td>SriramMart Kukatpally</td><td>17.4849</td><td>78.4138</td><td>~4 km</td></tr>
+          <tr><td>6908</td><td>branch.secunderabad</td><td>SriramMart Secunderabad</td><td>17.4399</td><td>78.4983</td><td>~3.7 km</td></tr>
+        </tbody>
+      </table>
+      <div class="alert alert-info" style="margin-top:14px">
+        Orders are routed to the branch nearest to the customer's selected delivery location.
+        The <code>nearest_branch</code> API returns the closest branch within 15 km.
+        Customer at Begampet → branch 6903. Customer at Ameerpet → branch 6905. etc.
+      </div>
+    </div>
+  </section>
+
+  <!-- ══════════════════════════════════════════════════════════ -->
+  <section>
+    <h2><span class="icon">🐛</span> Bugs Found</h2>
+    <div class="section-body">
+
+      <div class="bug-box">
+        <h4>Bug 1 — order company_id mismatch (UNFIXED — requires Java change)</h4>
+        <p>
+          When an order is placed and <code>nearest_branch</code> selects a sub-branch (e.g. 6908 Secunderabad),
+          the <code>sales</code> record is created with <code>branch_id=6908</code> but <code>company_id=6903</code> (always the tenant company).
+          The ERP report query filters <code>company_id = session.COMPANYID</code>. For branch user 6908, the session has <code>COMPANYID=6908</code>
+          — so <code>company_id=6903 ≠ 6908</code> and the order is invisible.
+        </p>
+        <p style="margin-top:8px"><strong>File:</strong> <code>EcommerceAppController.java</code> — line 1057</p>
+        <div class="fix">
+          <div class="del">- salesPayload.setCompanyId(tenant.getCompanyId());  // always 6903</div>
+          <div class="add">+ salesPayload.setCompanyId(effectiveBranchId);       // matches assigned branch</div>
+        </div>
+        <div class="alert alert-warn" style="margin-top:10px">
+          Without this fix, branch ERP accounts will never see any orders, even when orders are correctly routed to them.
+        </div>
+      </div>
+
+      <div class="bug-box" style="margin-top:16px">
+        <h4>Bug 2 — dateRange NPE in POS datatable (pre-existing)</h4>
+        <p>
+          <code>ReportController.ListPos</code> line 1594 calls <code>allRequestParams.get("dateRange").split("-")</code> without null check.
+          If the date picker hasn't initialised yet (e.g. missing <code>firstDateFinancialYear</code> session attribute), the DataTable sends
+          no <code>dateRange</code> parameter and the endpoint throws NPE → 500.
+        </p>
+        <p style="margin-top:8px"><strong>File:</strong> <code>ReportController.java</code> — line 1594 (DukanSarthi backend)</p>
+        <div class="fix">
+          <div class="del">- String[] dateRange = allRequestParams.get("dateRange").split("-");</div>
+          <div class="add">+ String dateRangeStr = allRequestParams.getOrDefault("dateRange", "");</div>
+          <div class="add">+ String[] dateRange = dateRangeStr.isEmpty() ? new String[]{ ... default ... } : dateRangeStr.split("-");</div>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ══════════════════════════════════════════════════════════ -->
+  <section>
+    <h2><span class="icon">🔧</span> Root Cause: ERP Page Reload Loop</h2>
+    <div class="section-body">
+      <p style="font-size:0.88rem;line-height:1.7;color:#444">
+        After adding HTTPS via certbot, Tomcat didn't know it was behind an HTTPS reverse proxy.
+        When a user logged in, Spring's <code>response.sendRedirect("/success")</code> generated
+        <code>http://erp-dev.dukaansarthi.com/success</code> — because Tomcat saw only plain HTTP from Nginx.
+        The browser followed this HTTP redirect, Nginx did a 301 to HTTPS, which broke the session/CSRF token
+        initialisation. The CSRF meta tag rendered empty. jQuery's global AJAX setup
+        (<code>if (tokenValue != '')</code>) was skipped, so all AJAX POST requests went without a CSRF header.
+        Spring Security rejected every POST with 403. DataTable's error handler
+        (<code>if (xhr.status === 403) location.reload()</code>) fired, reloading the page — triggering
+        another DataTable request — creating an infinite reload loop.
+      </p>
+      <div class="diff" style="margin-top:14px">
+        <div class="cmt"># /etc/nginx/sites-enabled/erp-dev — fix applied</div>
+        <div class="add">+ proxy_set_header X-Forwarded-Proto https;   # in BOTH location blocks</div>
+        <div class="add"></div>
+        <div class="cmt"># /opt/tomcat/bin/setenv.sh — fix applied</div>
+        <div class="add">+ -Dserver.forward-headers-strategy=FRAMEWORK</div>
+        <div class="add"></div>
+        <div class="cmt"># Result: post-login redirect now goes directly to https://</div>
+        <div class="del">- Location: http://erp-dev.dukaansarthi.com/success</div>
+        <div class="add">+ Location: https://erp-dev.dukaansarthi.com/success</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══════════════════════════════════════════════════════════ -->
+  <section>
+    <h2><span class="icon">📊</span> Order Routing — How It Works</h2>
+    <div class="section-body">
+      <p style="font-size:0.88rem;line-height:1.7;color:#444;margin-bottom:14px">
+        When a customer places an order in SriramMart, the app sends the delivery location (lat/lng) to the
+        <code>/user_dashboard/nearest_branch</code> API. The API calculates haversine distance to every branch
+        and returns the closest one within 15 km. The order is stored with <code>branch_id = nearest branch</code>.
+      </p>
+      <table>
+        <thead>
+          <tr><th>Customer selects location near…</th><th>Nearest branch</th><th>branch_id in DB</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Begampet</td><td>SriramMart Begampet (main company)</td><td>6903</td></tr>
+          <tr><td>Ameerpet</td><td>SriramMart Ameerpet (branch.begampet)</td><td>6905</td></tr>
+          <tr><td>Jubilee Hills</td><td>SriramMart Jubilee Hills (branch.jubileehills)</td><td>6906</td></tr>
+          <tr><td>Kukatpally</td><td>SriramMart Kukatpally (branch.kukatpally)</td><td>6907</td></tr>
+          <tr><td>Secunderabad</td><td>SriramMart Secunderabad (branch.secunderabad)</td><td>6908</td></tr>
+        </tbody>
+      </table>
+      <div class="alert alert-warn" style="margin-top:12px">
+        <strong>Known issue:</strong> Even when routed correctly, the branch ERP will not display the order
+        until Bug 1 (company_id mismatch) is fixed. To see all orders now, log in with the main company account.
+      </div>
+    </div>
+  </section>
+
+  <!-- ══════════════════════════════════════════════════════════ -->
+  <section>
+    <h2><span class="icon">🔑</span> Credentials Reference</h2>
+    <div class="section-body">
+      <div class="cred-box">
+        <table>
+          <tr><td>SriramMart (storefront)</td><td><code>https://srirammart-dev.dukaansarthi.com</code></td></tr>
+          <tr><td>ERP (DukanSarthi)</td><td><code>https://erp-dev.dukaansarthi.com</code></td></tr>
+          <tr><td>Main company login</td><td><code>support@dukaandari.com</code> — see DB for password</td></tr>
+          <tr><td>Branch logins (all)</td><td>Password: <code>Branch@123</code></td></tr>
+          <tr><td>Server SSH</td><td><code>ssh -i ~/.ssh/server_72_61_242_55 root@72.61.242.55</code></td></tr>
+          <tr><td>DB connect</td><td><code>PGPASSWORD='Springboot@2020' psql -h localhost -U dukaansarthi_user -d dukaansarthi_app_clone</code></td></tr>
+          <tr><td>App logs</td><td><code>/opt/dukansarthi/logs/app.log</code></td></tr>
+          <tr><td>Nginx config (ERP)</td><td><code>/etc/nginx/sites-enabled/erp-dev</code></td></tr>
+          <tr><td>Tomcat setenv</td><td><code>/opt/tomcat/bin/setenv.sh</code></td></tr>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══════════════════════════════════════════════════════════ -->
+  <section>
+    <h2><span class="icon">⏭️</span> Next Actions</h2>
+    <div class="section-body">
+      <table>
+        <thead><tr><th>#</th><th>Action</th><th>Priority</th></tr></thead>
+        <tbody>
+          <tr>
+            <td>1</td>
+            <td>Fix <code>EcommerceAppController.java</code> line 1057 — change <code>tenant.getCompanyId()</code> to <code>effectiveBranchId</code> so branch orders appear in branch ERP</td>
+            <td><span class="badge bug">High</span></td>
+          </tr>
+          <tr>
+            <td>2</td>
+            <td>Add null check for <code>dateRange</code> in <code>ReportController.ListPos</code> line 1594 to avoid NPE on first DataTable load</td>
+            <td><span class="badge partial">Medium</span></td>
+          </tr>
+          <tr>
+            <td>3</td>
+            <td>Verify ERP reload loop is fixed for all users — ask users to clear cookies and log in again with a fresh session</td>
+            <td><span class="badge done">Done/verify</span></td>
+          </tr>
+          <tr>
+            <td>4</td>
+            <td>Increase JVM <code>-Xms</code> from 126m to 512m in <code>setenv.sh</code> to reduce GC on Tomcat startup (requires restart)</td>
+            <td><span class="badge partial">Low</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+</main>
+
+<footer>Generated by Claude Code &nbsp;·&nbsp; Session: 6 June 2026</footer>
+</body>
+</html>

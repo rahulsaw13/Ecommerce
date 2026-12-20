@@ -1,16 +1,27 @@
-/* Hide scrollbar for user pages - keep functionality */
-html::-webkit-scrollbar,
-body::-webkit-scrollbar {
-  display: none !important;
-  width: 0 !important;
-  height: 0 !important;
+/* Show page scrollbar but keep it subtle */
+html::-webkit-scrollbar {
+  width: 6px !important;
+}
+
+html::-webkit-scrollbar-track {
+  background: #f1f1f1 !important;
+}
+
+html::-webkit-scrollbar-thumb {
+  background: #c0c0c0 !important;
+  border-radius: 3px !important;
+}
+
+html::-webkit-scrollbar-thumb:hover {
+  background: #a0a0a0 !important;
 }
 
 html,
 body {
-  -ms-overflow-style: none !important;  /* IE and Edge */
-  scrollbar-width: none !important;  /* Firefox */
-  overflow-y: scroll; /* Keep scroll functionality */
+  -ms-overflow-style: auto !important;
+  scrollbar-width: thin !important;
+  scrollbar-color: #c0c0c0 #f1f1f1 !important;
+  overflow-y: auto;
 }
 
 /* Hide all scrollbars globally for user pages */

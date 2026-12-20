@@ -196,10 +196,13 @@ export const expandSearchTerms = (query) => {
   const q = query.toLowerCase().trim();
   // Exact group match
   if (SYNONYM_MAP[q]) return SYNONYM_MAP[q];
-  // Partial match — if the query contains a synonym key as a word
+  // Partial match — only for multi-word keys (avoid single-word substring collisions like 'jal' in 'jalebi')
   for (const key of Object.keys(SYNONYM_MAP)) {
-    if (q.includes(key) || key.includes(q)) {
-      return SYNONYM_MAP[key];
+    const multiWordMatch = key.includes(' ') && q.includes(key);
+    const queryInKey = key.includes(q);
+    if (multiWordMatch || queryInKey) {
+      const syns = SYNONYM_MAP[key];
+      return syns.includes(q) ? syns : [...syns, q];
     }
   }
   return [q];

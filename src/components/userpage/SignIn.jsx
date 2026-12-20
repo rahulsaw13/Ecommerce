@@ -711,16 +711,19 @@ import SignInLayout from '@userpage-pages/SignInLayout';
 import InputTextComponent from "@common/InputTextComponent";
 import { loadThemeColors } from '@utils/themeUtils';
 import { allApi } from "@api/api";
+import { API_CONSTANTS } from "@constants/apiurl";
+import { registerPushNotifications } from '../../services/pushNotificationService';
 
 // Redux actions
-import { 
-  loginUser, 
-  clearStatus, 
+import {
+  loginUser,
+  clearStatus,
   googleSignIn,
   forgotPassword,
   resetPassword,
   clearForgotPasswordStatus,
-  clearResetPasswordStatus
+  clearResetPasswordStatus,
+  setUser
 } from "../../redux/slices/authSlice";
 
 const initialValues = {
@@ -770,6 +773,7 @@ const SignInRegister = () => {
   const [isOtpLoginMode, setIsOtpLoginMode] = useState(false);
   const [otpLoginPhone, setOtpLoginPhone] = useState("");
   const [isNewUser, setIsNewUser] = useState(false);
+  const [otpVerifiedForNewUser, setOtpVerifiedForNewUser] = useState(false);
   const [regName, setRegName] = useState("");
   const [regEmail, setRegEmail] = useState("");
   const [regLoader, setRegLoader] = useState(false);
@@ -875,6 +879,10 @@ const SignInRegister = () => {
         } else if (userData.role_id === 3) {
           setTimeout(() => navigate("/delivery-dashboard"), 1500);
         } else {
+          // Register push notifications for delivery tracking
+          if (userData.id) {
+            registerPushNotifications(userData.id);
+          }
           setTimeout(() => navigate("/"), 1500);
         }
         
@@ -1122,7 +1130,10 @@ const SignInRegister = () => {
         email: regEmail.trim() || undefined,
       });
       const userData = response.data?.data;
-      if (userData) localStorage.setItem("userDetails", JSON.stringify(userData));
+      if (userData) {
+        localStorage.setItem("userDetails", JSON.stringify(userData));
+        dispatch(setUser(userData));
+      }
       showSuccessToast("Welcome, " + regName + "!");
       setTimeout(() => { navigate("/"); resetForm(); }, 1500);
     } catch (err) {
@@ -1152,12 +1163,15 @@ const SignInRegister = () => {
         otp: otpValue
       });
       if (response.data?.is_new_user) {
-        setIsNewUser(true);
+        setOtpVerifiedForNewUser(true);
         setLoginError("");
         return;
       }
       const userData = response.data?.data;
-      if (userData) localStorage.setItem("userDetails", JSON.stringify(userData));
+      if (userData) {
+        localStorage.setItem("userDetails", JSON.stringify(userData));
+        dispatch(setUser(userData));
+      }
       showSuccessToast(t('login_successful'));
       setTimeout(() => { navigate("/"); resetForm(); }, 1500);
     } catch (err) {
@@ -1181,26 +1195,22 @@ const SignInRegister = () => {
     if (showResetPassword) {
       setOtpLoader(true);
       try {
-        await dispatch(resetPassword({
-          email: resetEmail,
+        await allApi.post('user_dashboard/reset_password_by_otp', {
+          phone: resetEmail,
           otp: value.otp,
           new_password: value.newPassword
-        })).unwrap();
+        });
+        showSuccessToast(t('password_reset_successful'));
+        setTimeout(() => { resetPasswordFlow(); }, 1500);
       } catch (err) {
-        // Error handled by Redux error useEffect
+        const msg = err?.response?.data?.message || "Reset failed. Check OTP and try again.";
+        setLoginError(msg);
+        showErrorToast(msg);
       } finally {
         setOtpLoader(false);
       }
     } else if (isLoginScreen) {
-      setForgotPasswordLoader(true);
-      try {
-        await dispatch(forgotPassword({ email: value.email })).unwrap();
-        setResetEmail(value.email);
-      } catch (err) {
-        // Error handled by Redux error useEffect
-      } finally {
-        setForgotPasswordLoader(false);
-      }
+      // handled inline in button onClick
     } else {
       setLoginLoader(true);
       let loginData = {
@@ -1264,6 +1274,7 @@ const SignInRegister = () => {
     setWelcomeUserName("");
     setFieldValue('otp', '');
     setIsNewUser(false);
+    setOtpVerifiedForNewUser(false);
     setRegName("");
     setRegEmail("");
   };
@@ -1335,22 +1346,22 @@ const SignInRegister = () => {
                 // Reset Password UI
                 <>
                   <p className="text-[#1D2E43] text-[0.9rem] mb-4">
-                    {t("enter_otp_and_new_password")}
+                    Enter the OTP sent to your phone and set a new password.
                   </p>
                   <p className="text-[#1D2E43] text-[0.8rem] mb-2 text-green-600">
-                    {t("otp_sent_to")} {resetEmail}
+                    OTP sent to {resetEmail}
                   </p>
                   <div className="space-y-4">
                     <InputTextComponent
                       value={values?.otp || ''}
                       onChange={handleChange}
                       type="text"
-                      placeholder={t("enter_4_digit_otp")}
+                      placeholder="Enter 6-digit OTP"
                       name="otp"
                       error={errors?.otp}
                       touched={touched?.otp}
                       className="text-[0.8rem] rounded-none w-full border border-gray-300 px-4 py-2 focus:outline-none focus:ring-1 focus:ring-gray-700 text-center tracking-widest text-2xl"
-                      maxLength={4}
+                      maxLength={6}
                     />
 
                     <div className="relative">
@@ -1457,7 +1468,7 @@ const SignInRegister = () => {
                   )}
                   
                   {!showWelcomeMessage && (
-                    isNewUser ? (
+                    otpVerifiedForNewUser ? (
                       // Registration form for new users after OTP verified
                       <div className="space-y-4">
                         <p className="text-[#1D2E43] text-[0.85rem]">OTP verified! Please complete your registration.</p>
@@ -1659,58 +1670,69 @@ const SignInRegister = () => {
                   </div>
                 </div>
               ) : isLoginScreen ? (
-                // Forgot Password UI
+                // Forgot Password UI — phone-based OTP
                 <>
-                  <p className="text-[#1D2E43] text-[0.9rem] mb-2">{t("we_will_send_you_an_email_to_reset_your_password")}</p>
+                  <p className="text-[#1D2E43] text-[0.9rem] mb-2">Enter your registered phone number. We'll send an OTP to reset your password.</p>
                   <div className="space-y-4">
-                    <InputTextComponent
-                      value={values?.email}
-                      onChange={handleInputChange}
-                      type="email"
-                      placeholder={t("email")}
-                      name="email"
-                      error={errors?.email}
-                      touched={touched?.email}
+                    <input
+                      type="tel"
+                      value={resetEmail}
+                      onChange={(e) => { setResetEmail(e.target.value.replace(/\D/g, '').slice(0, 10)); setLoginError(""); }}
+                      placeholder="Phone number"
+                      maxLength={10}
                       className="text-[0.8rem] rounded-none w-full border border-gray-300 px-4 py-2 focus:outline-none focus:ring-1 focus:ring-gray-700"
                     />
-                    
+
                     {loginError && (
                       <div className="text-red-600 text-[0.8rem] font-medium">
                         {loginError}
                       </div>
                     )}
-                    
+
                     {isForgotPasswordSent && (
                       <div className="text-[0.75rem] text-green-600 font-medium">
-                        {t("reset_password_link_has_been_sent")}
+                        OTP sent to your phone.
                       </div>
                     )}
-                    
+
                     <div className='flex flex-col sm:flex-row gap-3'>
                       <button
-                        type="submit"
-                        onClick={() => handleSubmit()}
-                        disabled={forgotPasswordLoader || forgotPasswordLoading}
+                        type="button"
+                        onClick={async () => {
+                          if (!resetEmail || resetEmail.length < 10) { setLoginError("Enter a valid 10-digit phone number"); return; }
+                          setForgotPasswordLoader(true);
+                          try {
+                            await allApi.post('user_dashboard/send_login_otp', { phone: resetEmail });
+                            setIsForgotPasswordSent(true);
+                            setTimeout(() => { setIsForgotPasswordSent(false); setShowResetPassword(true); }, 2000);
+                          } catch (err) {
+                            setLoginError(err?.response?.data?.message || "Failed to send OTP");
+                          } finally {
+                            setForgotPasswordLoader(false);
+                          }
+                        }}
+                        disabled={forgotPasswordLoader}
                         className="w-full sm:w-auto text-black text-[1.1rem] font-[playfair] hover:bg-white border px-6 py-2 rounded-md hover:text-[#cca438] hover:border hover:border-[#caa446] disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center"
                         style={{ background: 'linear-gradient(rgb(255, 193, 7) 0%, rgb(255, 213, 79) 100%)' }}
-                        onMouseEnter={(e) => !(forgotPasswordLoader || forgotPasswordLoading) && (e.currentTarget.style.background = 'white')}
-                        onMouseLeave={(e) => !(forgotPasswordLoader || forgotPasswordLoading) && (e.currentTarget.style.background = 'linear-gradient(rgb(255, 193, 7) 0%, rgb(255, 213, 79) 100%)')}
+                        onMouseEnter={(e) => !forgotPasswordLoader && (e.currentTarget.style.background = 'white')}
+                        onMouseLeave={(e) => !forgotPasswordLoader && (e.currentTarget.style.background = 'linear-gradient(rgb(255, 193, 7) 0%, rgb(255, 213, 79) 100%)')}
                       >
-                        {(forgotPasswordLoader || forgotPasswordLoading) ? (
+                        {forgotPasswordLoader ? (
                           <div className="flex items-center">
                             <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
                             {t("sending")}
                           </div>
                         ) : (
-                          t("submit")
+                          "Send OTP"
                         )}
                       </button>
-                      
+
                       <button
                         type="button"
                         onClick={() => {
                           setIsLoginScreen(false);
                           setIsForgotPasswordSent(false);
+                          setResetEmail("");
                           setLoginError("");
                           resetForm();
                         }}

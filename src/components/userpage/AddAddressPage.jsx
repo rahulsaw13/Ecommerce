@@ -351,11 +351,12 @@
 // export default AddAddressPage;
 
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import Header from '@common/Header';
 import Footer from '@common/Footer';
+import LocationPickerPopup from '@common/LocationPickerPopup';
 import { saveAddress, clearAddressStatus, fetchUserAddresses } from '../../redux/slices/addressSlice';
 
 const AddAddressPage = () => {
@@ -392,6 +393,12 @@ const AddAddressPage = () => {
     longitude: lng ? parseFloat(lng) : null
   });
   const [detectingLocation, setDetectingLocation] = useState(false);
+  const [showForm, setShowForm] = useState(!!existingAddressId);
+  const [showLocationPicker, setShowLocationPicker] = useState(false);
+
+  useEffect(() => {
+    if (existingAddressId) setShowForm(true);
+  }, [existingAddressId]);
 
   // Fetch addresses on mount
   useEffect(() => {
@@ -471,6 +478,27 @@ const AddAddressPage = () => {
     }));
   };
 
+  const handleLocationSelected = useCallback(async (locationData) => {
+    setShowLocationPicker(false);
+    const { latitude, longitude } = locationData;
+    setCoords({ latitude, longitude });
+    try {
+      const res = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${latitude}&lon=${longitude}&format=json`);
+      const data = await res.json();
+      const addr = data.address || {};
+      setFormData(prev => ({
+        ...prev,
+        address: addr.road || addr.neighbourhood || addr.suburb || '',
+        city: addr.city || addr.town || addr.village || addr.county || '',
+        state: addr.state || '',
+        pinCode: addr.postcode || '',
+      }));
+    } catch (_) {}
+    setShowForm(true);
+  }, []);
+
+  const handleAddNewAddress = () => setShowLocationPicker(true);
+
   const handleDetectLocation = () => {
     if (!navigator.geolocation) {
       alert('Geolocation is not supported by your browser');
@@ -509,6 +537,7 @@ const AddAddressPage = () => {
   };
 
   const handleSaveAddress = async () => {
+    if (saving) return;
     // Validate required fields
     if (!formData.building) {
       alert('Please enter Flat / House no / Building name');
@@ -599,13 +628,19 @@ const AddAddressPage = () => {
 
   return (
     <div className="min-h-screen bg-white">
+      <LocationPickerPopup
+        isOpen={showLocationPicker}
+        onClose={() => setShowLocationPicker(false)}
+        onLocationSelected={handleLocationSelected}
+        mandatory={false}
+      />
       {/* Mobile Header */}
       <div className="md:hidden fixed top-0 left-0 right-0 bg-white shadow-sm z-50">
         <div className="flex items-center gap-3 px-4 py-3">
-          <button onClick={() => navigate(-1)} className="text-gray-700">
+          <button onClick={() => showForm && !existingAddressId ? setShowForm(false) : navigate(-1)} className="text-gray-700">
             <i className="ri-arrow-left-line text-2xl"></i>
           </button>
-          <h1 className="text-lg font-semibold text-gray-800">Enter complete address</h1>
+          <h1 className="text-lg font-semibold text-gray-800">{showForm ? 'Enter complete address' : 'My Addresses'}</h1>
         </div>
       </div>
 
@@ -616,17 +651,55 @@ const AddAddressPage = () => {
       
       <div className="p-4 md:p-6 mt-14 md:mt-16 w-full max-w-screen-xl mx-auto">
         <h1 className="hidden md:block text-[20px] sm:text-[24px] md:text-[36px] font-bold text-center mb-4 text-[#1D2E43] font-[playfair]">
-          Enter complete address
+          {showForm ? 'Enter complete address' : 'My Addresses'}
         </h1>
         <div className="hidden md:flex justify-center mb-6 text-gray-600 text-sm">
           <p className="text-[#1D2E43]">
             <span onClick={() => navigate("/")} className="cursor-pointer hover:underline">Home</span>
             <span className="px-2">&gt;</span>
-            Enter complete address
+            {showForm ? 'Enter complete address' : 'My Addresses'}
           </p>
         </div>
 
         <div className="max-w-2xl mx-auto">
+
+          {/* Saved addresses list */}
+          {!showForm && (
+            <div>
+              {addressLoading ? (
+                <p className="text-sm text-gray-500 text-center py-6">Loading addresses…</p>
+              ) : addresses.length === 0 ? (
+                <p className="text-sm text-gray-500 text-center py-6">No saved addresses. Add one below.</p>
+              ) : (
+                <div className="space-y-3 mb-6">
+                  {addresses.map(addr => (
+                    <div key={addr.id} className="relative rounded-xl border-2 border-gray-200 p-4">
+                      <div className="pr-16">
+                        <p className="text-xs font-semibold text-gray-900 mb-1">{addr.address_type?.toUpperCase() || 'ADDRESS'}</p>
+                        <p className="text-sm text-gray-700">{[addr.flat_no, addr.address, addr.city, addr.state, addr.zip_code].filter(Boolean).join(', ')}</p>
+                        {addr.name && <p className="text-xs text-gray-500 mt-1">{addr.name}{addr.phone_number ? ` · ${addr.phone_number}` : ''}</p>}
+                      </div>
+                      <button
+                        onClick={() => navigate(`/add-address?address_id=${addr.id}${fromPage ? `&from=${fromPage}` : ''}`)}
+                        className="absolute top-3 right-3 px-3 py-1 text-xs font-medium text-blue-600 border border-blue-200 rounded-lg hover:bg-blue-50 transition-colors"
+                      >
+                        Edit
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <button
+                onClick={handleAddNewAddress}
+                className="w-full py-3 border-2 border-dashed border-[#FFC107] rounded-xl text-sm font-medium text-[#9a7a00] hover:bg-yellow-50 transition-colors flex items-center justify-center gap-2"
+              >
+                <i className="ri-add-line text-base"></i> Add New Address
+              </button>
+            </div>
+          )}
+
+          {showForm && (
+          <div>
           {/* Who you are ordering for */}
           <div className="mb-6">
             <h3 className="text-base font-semibold text-gray-700 mb-3">Who you are ordering for?</h3>
@@ -808,6 +881,16 @@ const AddAddressPage = () => {
           >
             {saving || addressLoading ? 'Saving...' : 'Save address'}
           </button>
+          {!existingAddressId && (
+            <button
+              onClick={() => setShowForm(false)}
+              className="w-full mt-3 py-2.5 text-sm text-gray-500 hover:text-gray-700 transition-colors"
+            >
+              ← Back to saved addresses
+            </button>
+          )}
+          </div>
+          )}
         </div>
       </div>
 
