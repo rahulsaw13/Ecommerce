@@ -1459,6 +1459,7 @@ import {
   clearCategories,
   clearHomeSections
 } from '../../redux/slices/productSlice';
+import { fetchCategoryProducts } from '../../redux/slices/categoryProductsSlice';
 
 // Redux actions - Cart
 import {
@@ -1556,19 +1557,13 @@ function HomePage() {
   // Sentinel ref for IntersectionObserver (load next page on scroll)
   const loadMoreRef = useRef(null);
 
-  // Per-category lazy-load state: { [catId]: { items, loading, loaded } }
-  const [catProductsMap, setCatProductsMap] = useState({});
+  // Per-category products from Redux (cached, localStorage-backed, deduplicated)
+  const catProductsById = useSelector((state) => state.categoryProducts.byId);
   const catObserverRef = useRef(null);
 
-  const fetchCategoryProducts = useCallback((catId) => {
-    setCatProductsMap(prev => {
-      if (prev[catId]?.loading || prev[catId]?.loaded) return prev;
-      allApi.get(`/user_dashboard/all_active_products?page=0&size=50&categoryId=${catId}`)
-        .then(res => setCatProductsMap(p => ({ ...p, [catId]: { items: res.data?.products || [], loading: false, loaded: true } })))
-        .catch(() => setCatProductsMap(p => ({ ...p, [catId]: { items: [], loading: false, loaded: true } })));
-      return { ...prev, [catId]: { items: [], loading: true, loaded: false } };
-    });
-  }, []);
+  const triggerCategoryFetch = useCallback((catId) => {
+    if (catId) dispatch(fetchCategoryProducts(catId));
+  }, [dispatch]);
 
   // Single IntersectionObserver that watches all category sections
   useEffect(() => {
@@ -1577,7 +1572,7 @@ function HomePage() {
         if (e.isIntersecting) {
           const catId = e.target.dataset.catId;
           if (catId) {
-            fetchCategoryProducts(catId);
+            triggerCategoryFetch(catId);
             obs.unobserve(e.target);
           }
         }
@@ -1585,7 +1580,7 @@ function HomePage() {
     }, { threshold: 0.05, rootMargin: '200px' });
     catObserverRef.current = obs;
     return () => obs.disconnect();
-  }, [fetchCategoryProducts]);
+  }, [triggerCategoryFetch]);
 
   const registerCatSection = useCallback((catId, el) => {
     if (el && catObserverRef.current) {
@@ -1596,34 +1591,30 @@ function HomePage() {
   // How many category sections to show — start with 5, expand by 5 on "Load more"
   const [visibleCatCount, setVisibleCatCount] = useState(5);
 
-  // Pre-fetch a slice of categories silently in the background
-  const prefetchCategorySlice = useCallback((from, count) => {
-    categories.slice(from, from + count).forEach(catObj => {
-      const cat = catObj.category || catObj;
-      if (cat.id) fetchCategoryProducts(cat.id);
-    });
-  }, [categories, fetchCategoryProducts]);
-
-  const loadMoreCategories = useCallback(() => {
-    setVisibleCatCount(prev => {
-      const next = prev + 5;
-      return next;
-    });
-  }, []);
-
-  // Pre-fetch first 5 + the next 5 the moment categories arrive — so "Load more" click is instant
+  // Pre-fetch first 10 categories when category list arrives.
+  // The thunk's condition guard prevents duplicates even if IntersectionObserver also fires.
   useEffect(() => {
     if (categories.length > 0) {
-      prefetchCategorySlice(0, 10); // first 5 visible + next 5 ready in advance
+      categories.slice(0, 10).forEach(catObj => {
+        const cat = catObj.category || catObj;
+        if (cat.id) triggerCategoryFetch(cat.id);
+      });
     }
-  }, [categories, prefetchCategorySlice]);
+  }, [categories, triggerCategoryFetch]);
 
-  // When visible count grows, immediately pre-fetch the batch AFTER what just became visible
+  // Pre-fetch the next batch when visible count grows
   useEffect(() => {
     if (categories.length > 0 && visibleCatCount > 5) {
-      prefetchCategorySlice(visibleCatCount, 5); // pre-load the next 5 beyond current view
+      categories.slice(visibleCatCount, visibleCatCount + 5).forEach(catObj => {
+        const cat = catObj.category || catObj;
+        if (cat.id) triggerCategoryFetch(cat.id);
+      });
     }
-  }, [visibleCatCount, categories, prefetchCategorySlice]);
+  }, [visibleCatCount, categories, triggerCategoryFetch]);
+
+  const loadMoreCategories = useCallback(() => {
+    setVisibleCatCount(prev => prev + 5);
+  }, []);
 
   // Active tab on the homepage category bar (highlight + scroll-to-section)
   const [homeCategoryTab, setHomeCategoryTab] = useState(null);
@@ -1634,12 +1625,12 @@ function HomePage() {
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
-    fetchCategoryProducts(catId);
+    triggerCategoryFetch(catId);
     setTimeout(() => {
       const el = document.querySelector(`[data-cat-id="${catId}"]`);
       if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }, 50);
-  }, [fetchCategoryProducts]);
+  }, [triggerCategoryFetch]);
 
   // Keep tab bar in sync as user scrolls through sections
   useEffect(() => {
@@ -2568,7 +2559,7 @@ const handleAddToCart = async (product) => {
               const cat = catObj.category || catObj;
               const catId = cat.id;
               const catName = cat.name;
-              const catData = catProductsMap[catId];
+              const catData = catProductsById[catId];
               const catItems = catData?.items || [];
 
               return (

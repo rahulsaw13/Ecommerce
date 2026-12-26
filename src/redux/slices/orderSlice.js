@@ -27,13 +27,12 @@ export const placeOrderFromCart = createAsyncThunk(
       
       console.log("Placing order with data:", orderData);
       const res = await API.post("/orders/place_order", orderData);
-      console.log("Place order response:", res.data);
       return res.data;
     } catch (err) {
-      console.error("Place order error:", err.response?.data);
-      return thunkAPI.rejectWithValue(
-        err.response?.data?.message || err.response?.data?.error || "Failed to place order"
-      );
+      return thunkAPI.rejectWithValue({
+        message: err.response?.data?.message || err.response?.data?.error || "Failed to place order",
+        status: err.response?.status || 0,
+      });
     }
   }
 );
@@ -43,6 +42,7 @@ const orderSlice = createSlice({
   initialState: {
     loading: false,
     error: null,
+    isOutOfStock: false,
     orderSuccess: false,
     orderId: null,
     ecomOrderId: null,
@@ -50,6 +50,7 @@ const orderSlice = createSlice({
   reducers: {
     clearOrderStatus: (state) => {
       state.error = null;
+      state.isOutOfStock = false;
       state.orderSuccess = false;
       state.orderId = null;
       state.ecomOrderId = null;
@@ -61,19 +62,23 @@ const orderSlice = createSlice({
       .addCase(placeOrderFromCart.pending, (state) => {
         state.loading = true;
         state.error = null;
+        state.isOutOfStock = false;
         state.orderSuccess = false;
       })
       .addCase(placeOrderFromCart.fulfilled, (state, action) => {
         state.loading = false;
         state.orderSuccess = true;
+        state.isOutOfStock = false;
         state.orderId = action.payload?.order_id || action.payload?.data?.order_id;
         state.ecomOrderId = action.payload?.ecom_order_id || action.payload?.data?.ecom_order_id || null;
         state.error = null;
       })
       .addCase(placeOrderFromCart.rejected, (state, action) => {
         state.loading = false;
-        state.error = action.payload;
         state.orderSuccess = false;
+        const payload = action.payload;
+        state.isOutOfStock = payload?.status === 409;
+        state.error = payload?.message || payload || "Failed to place order";
       });
   },
 });

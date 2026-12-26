@@ -734,6 +734,7 @@ const Header = ({ onSearch }) => {
   // Redux state
   const { user: userProfile, isAuthenticated, loading: authLoading } = useSelector((state) => state.auth);
   const { items: cartItems } = useSelector((state) => state.cart);
+  const reduxProducts = useSelector((state) => state.products?.products || []);
   // Local state
   const [searchQuery, setSearchQuery] = useState('');
   const [showSuggestions, setShowSuggestions] = useState(false);
@@ -962,8 +963,13 @@ const Header = ({ onSearch }) => {
     if (q.length < 2) { setSuggestions([]); return; }
     const t = setTimeout(async () => {
       try {
-        const res = await allApi.get('user_dashboard/all_active_products');
-        const products = res.data?.products || (Array.isArray(res.data) ? res.data : []);
+        // Use already-loaded Redux products to avoid a full API call per keystroke.
+        // Fall back to API only when Redux store is empty (direct navigation before products loaded).
+        let products = reduxProducts;
+        if (!products || products.length === 0) {
+          const res = await allApi.get('user_dashboard/all_active_products');
+          products = res.data?.products || (Array.isArray(res.data) ? res.data : []);
+        }
         const seen = new Set();
         const names = [];
         for (const p of products) {
@@ -977,7 +983,7 @@ const Header = ({ onSearch }) => {
       } catch { setSuggestions([]); }
     }, 300);
     return () => clearTimeout(t);
-  }, [searchQuery]);
+  }, [searchQuery, reduxProducts]);
 
   const handleSuggestionClick = (name) => {
     setSearchQuery(name);

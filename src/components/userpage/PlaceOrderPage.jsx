@@ -7,6 +7,7 @@ import Footer from '@common/Footer';
 import LocationPickerPopup from '@common/LocationPickerPopup';
 import { getCart, clearCart, updateCartQuantity } from '../../redux/slices/cartSlice';
 import { placeOrderFromCart, clearOrderStatus } from '../../redux/slices/orderSlice';
+import { clearAllCategoryCache } from '../../redux/slices/categoryProductsSlice';
 import { fetchUserAddresses } from '../../redux/slices/addressSlice';
 import { fetchAllActiveProducts, fetchAllCategories } from '../../redux/slices/productSlice';
 import { fetchWalletSettings, fetchWalletBalance } from '../../redux/slices/walletSlice';
@@ -26,7 +27,7 @@ const PlaceOrderPage = () => {
   // Redux state
   const { items: cartItems, loading: cartLoading } = useSelector((state) => state.cart);
   const { addresses } = useSelector((state) => state.address);
-  const { loading: orderLoading, orderSuccess, orderId, ecomOrderId, error: orderError } = useSelector((state) => state.order);
+  const { loading: orderLoading, orderSuccess, orderId, ecomOrderId, error: orderError, isOutOfStock } = useSelector((state) => state.order);
   const allProducts = useSelector((state) => state.products?.products || []);
   const allCategories = useSelector((state) => state.products?.categories || []);
   const productsLoaded = useSelector((state) => state.products?.productsLoaded || false);
@@ -526,9 +527,14 @@ const PlaceOrderPage = () => {
       })).unwrap();
 
     } catch (error) {
-      console.error('Error placing order:', error);
-      const msg = typeof error === 'string' ? error : (error?.message || 'Failed to place order. Please try again.');
-      alert(msg);
+      const payload = typeof error === 'object' && error !== null ? error : {};
+      if (payload?.status === 409 || isOutOfStock) {
+        dispatch(clearAllCategoryCache());
+        alert("Sorry, one or more items in your cart just went out of stock. Your cart has been updated — please review and try again.");
+      } else {
+        const msg = payload?.message || (typeof error === 'string' ? error : 'Failed to place order. Please try again.');
+        alert(msg);
+      }
       setPlacingOrder(false);
     }
   };
@@ -554,8 +560,14 @@ const PlaceOrderPage = () => {
       setShowSuccessModal(true);
       dispatch(clearOrderStatus());
     } catch (error) {
-      const msg = typeof error === 'string' ? error : (error?.message || 'Failed to place order. Please try again.');
-      alert(msg);
+      const payload = typeof error === 'object' && error !== null ? error : {};
+      if (payload?.status === 409 || isOutOfStock) {
+        dispatch(clearAllCategoryCache());
+        alert("Sorry, one or more items in your cart just went out of stock. Your cart has been updated — please review and try again.");
+      } else {
+        const msg = payload?.message || (typeof error === 'string' ? error : 'Failed to place order. Please try again.');
+        alert(msg);
+      }
     } finally {
       setPlacingOrder(false);
       setPendingCheckoutData(null);
